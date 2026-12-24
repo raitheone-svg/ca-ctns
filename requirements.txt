@@ -1,0 +1,7 @@
+# CA-CTNS runtime dependencies (torch is installed separately as a CPU build;
+# see .devcontainer/devcontainer.json for Codespaces, or the README for local).
+numpy>=1.24,<2
+pandas>=1.5
+scikit-learn>=1.2
+scipy>=1.10
+tqdm>=4.65

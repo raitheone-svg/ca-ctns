@@ -1,0 +1,21 @@
+# data (downloaded via scripts/get_backblaze.sh — do not commit)
+data/
+*.zip
+*.csv.gz
+
+# large run artifacts
+*.npy
+*.npz
+*.pt
+*.ckpt
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+env/
+.ipynb_checkpoints/
+
+# os
+.DS_Store
