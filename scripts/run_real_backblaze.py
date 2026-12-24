@@ -1,25 +1,22 @@
 #!/usr/bin/env python3
-"""Real-data experiment on the Backblaze Drive Stats dataset.
+"""Real-data experiment on the Backblaze Drive Stats dataset (landmark design).
 
 Backblaze Drive Stats is public and free under the MIT License (cite Backblaze):
   https://www.backblaze.com/cloud-storage/resources/hard-drive-test-data
 
-Get the data first (one or more quarters of daily CSVs):
-  bash scripts/get_backblaze.sh Q1 2025      # -> data/backblaze/*.csv
-  bash scripts/get_backblaze.sh Q2 2025      # add more quarters for more failures
-Then run:
-  python scripts/run_real_backblaze.py --data_dir data/backblaze --model ST16000NM001G
+LEAKAGE NOTE (why this uses landmarking): if a drive's covariate path spans its
+whole observed window, the path length/plateau encodes the outcome (events end at
+failure, censored drives run to the horizon), and every model reads that off --
+giving spuriously high concordance (0.95-0.999). To avoid this we use a LANDMARK
+design: every drive contributes the SAME fixed covariate window (the first
+--landmark_days days from entry), and we predict time-to-failure AFTER the
+landmark. Equal-length inputs remove the length leakage; the remaining signal is
+what the early SMART genuinely predicts.
 
-Survival construction (right-censored):
-  * time origin per drive = its first observed day in the window; horizon H =
-    the longest observation span (days) in the cohort.
-  * EVENT (delta=1): the drive has a failure==1 row; T = elapsed days to that row.
-  * CENSORED (delta=0): no failure; C = elapsed days to its last observation.
-  * y = T/H or C/H in (0,1]; covariates = selected SMART raw series interpolated
-    onto a shared grid up to the observed time.
-Failures are RARE, so we keep ALL failed drives and subsample only censored
-drives — otherwise random sampling discards the events and metrics are undefined.
-No results are fabricated.
+Get the data first (small per-model CSVs):
+  bash scripts/get_backblaze.sh Q1 2025 ST16000NM001G
+Then:
+  python scripts/run_real_backblaze.py --data_dir data/backblaze --model ST16000NM001G
 """
 from __future__ import annotations
 import argparse, glob, json, os, sys
@@ -36,14 +33,15 @@ def _find_csvs(data_dir):
                       glob.glob(os.path.join(data_dir, "**", "*.csv"), recursive=True)))
 
 
-def load_backblaze(data_dir, model, smart_cols, max_drives=6000, L=25, seed=0):
+def load_backblaze(data_dir, model, smart_cols, max_drives=6000, L=25, seed=0,
+                   landmark_days=30):
     try:
         import pandas as pd
     except ImportError:
         sys.exit("pandas is required: pip install pandas")
     files = _find_csvs(data_dir)
     if not files:
-        sys.exit(f"No CSVs under {data_dir}. Run: bash scripts/get_backblaze.sh Q1 2025")
+        sys.exit(f"No CSVs under {data_dir}. Run: bash scripts/get_backblaze.sh Q1 2025 {model}")
 
     keep = ["date", "serial_number", "model", "failure"] + smart_cols
     frames, model_counts = [], {}
@@ -63,58 +61,73 @@ def load_backblaze(data_dir, model, smart_cols, max_drives=6000, L=25, seed=0):
                  (model, "\n".join(f"  {m:20s} {c:>10,d} rows" for m, c in top)))
 
     data["date"] = pd.to_datetime(data["date"])
-    min_date = data["date"].min()
-    data["didx"] = (data["date"] - min_date).dt.days
+    data["didx"] = (data["date"] - data["date"].min()).dt.days
     data = data.sort_values(["serial_number", "didx"])
 
-    # split serials into failed (keep all) and censored (subsample)
-    fail_flag = data.groupby("serial_number")["failure"].max()
-    failed = fail_flag[fail_flag == 1].index.to_numpy()
-    censored = fail_flag[fail_flag == 0].index.to_numpy()
-    rng = np.random.default_rng(seed)
-    n_ctrl = max(0, max_drives - len(failed))
-    if len(censored) > n_ctrl:
-        censored = rng.choice(censored, size=n_ctrl, replace=False)
-    keep_serials = set(failed.tolist()) | set(censored.tolist())
-    data = data[data["serial_number"].isin(keep_serials)]
-
-    H = max(int(data["didx"].max()), 1)                      # window span in days
+    W = int(landmark_days)
+    H_total = max(int(data["didx"].max()), W + 1)
+    Hn = max(H_total - W, 1)                      # future horizon after the landmark
     grid = np.linspace(0.0, 1.0, L)
-    target_days = grid * H
-    controls, obs_idx, ys, deltas = [], [], [], []
+    win_days = grid * W                           # covariate window axis [0, W]
+
+    # keep all post-landmark events + subsample the rest (for balance/compute)
+    recs = []                                     # (serial, is_event, T_future, elapsed, feat)
     for s, g in data.groupby("serial_number"):
         didx = g["didx"].to_numpy()
         elapsed = (didx - didx.min()).astype(float)
-        if len(elapsed) < 3 or elapsed.max() < 1:
+        if elapsed.max() < W:                     # not observed through the landmark window
             continue
-        feat = g[smart_cols].fillna(0.0).to_numpy(dtype=float)
+        in_win = elapsed <= W
+        if int(in_win.sum()) < 3:
+            continue
         failv = g["failure"].to_numpy()
         is_event = bool((failv == 1).any())
-        T = float(elapsed[int(np.argmax(failv == 1))]) if is_event else float(elapsed.max())
-        y = min(1.0, max(T, 0.0) / H)
-        res = np.stack([np.interp(target_days, elapsed, feat[:, j]) for j in range(feat.shape[1])], axis=1)
+        if is_event:
+            fe = float(elapsed[int(np.argmax(failv == 1))])
+            if fe <= W:                            # failed during the covariate window -> exclude
+                continue
+            T_future = fe - W
+        else:
+            T_future = float(elapsed.max()) - W    # censored this long after the landmark
+        feat = g[smart_cols].fillna(0.0).to_numpy(dtype=float)
+        recs.append((s, is_event, T_future, elapsed[in_win], feat[in_win]))
+
+    rng = np.random.default_rng(seed)
+    ev = [r for r in recs if r[1]]
+    ce = [r for r in recs if not r[1]]
+    n_ctrl = max(0, max_drives - len(ev))
+    if len(ce) > n_ctrl:
+        ce = [ce[i] for i in rng.choice(len(ce), size=n_ctrl, replace=False)]
+    recs = ev + ce
+
+    controls, obs_idx, ys, deltas = [], [], [], []
+    for s, is_event, T_future, el, feat in recs:
+        res = np.stack([np.interp(win_days, el, feat[:, j]) for j in range(feat.shape[1])], axis=1)
+        y = min(1.0, max(T_future, 0.0) / Hn)
         controls.append(res)
         obs_idx.append(int(np.clip(np.searchsorted(grid, y), 0, L - 1)))
         ys.append(y); deltas.append(1.0 if is_event else 0.0)
 
-    res = np.asarray(controls, np.float64)                   # [N,L,C] raw SMART
+    if not controls:
+        sys.exit(f"No drives survived the {W}-day landmark. Try a smaller --landmark_days.")
+    res = np.asarray(controls, np.float64)
     mu, sd = res.reshape(-1, res.shape[2]).mean(0), res.reshape(-1, res.shape[2]).std(0) + 1e-6
     res = (res - mu) / sd
     N, Lg, C = res.shape
-    time_ch = np.broadcast_to(grid[:, None], (N, Lg, 1))
-    extra = np.concatenate([time_ch, np.zeros((N, Lg, 1)), np.ones((N, Lg, 1))], axis=2)
+    extra = np.concatenate([np.broadcast_to(grid[:, None], (N, Lg, 1)),
+                            np.zeros((N, Lg, 1)), np.ones((N, Lg, 1))], axis=2)
     control = np.concatenate([res, extra], axis=2).astype(np.float32)
 
     deltas = np.asarray(deltas, np.float32)
     out = dict(control=control, telem=res.astype(np.float32), t=grid.astype(np.float32),
                obs_idx=np.asarray(obs_idx, np.int64), y=np.asarray(ys, np.float32),
                delta=deltas, S_true=None, achieved_censoring=float(1 - deltas.mean()),
-               horizon_days=H)
-    print(f"Loaded {N} drives for {model} (horizon {H} d): events={int(deltas.sum())} "
-          f"({100*deltas.mean():.2f}%), censoring={out['achieved_censoring']:.3f}")
+               horizon_days=Hn, landmark_days=W)
+    print(f"Loaded {N} drives for {model} (landmark {W} d, future horizon {Hn} d): "
+          f"events={int(deltas.sum())} ({100*deltas.mean():.2f}%), "
+          f"censoring={out['achieved_censoring']:.3f}")
     if int(deltas.sum()) < 25:
-        print("WARNING: few events — metrics will be noisy or undefined. Download more "
-              "quarters into data/backblaze/ (e.g. bash scripts/get_backblaze.sh Q2 2025).")
+        print("WARNING: few post-landmark events. Add quarters, or lower --landmark_days.")
     return out
 
 
@@ -130,19 +143,22 @@ def main():
     ap.add_argument("--data_dir", default="data/backblaze")
     ap.add_argument("--model", default="ST16000NM001G")
     ap.add_argument("--max_drives", type=int, default=6000)
+    ap.add_argument("--landmark_days", type=int, default=30)
     ap.add_argument("--epochs", type=int, default=120)
     ap.add_argument("--L", type=int, default=25)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default="results_backblaze")
     args = ap.parse_args()
 
-    data = load_backblaze(args.data_dir, args.model, DEFAULT_SMART, args.max_drives, args.L, args.seed)
+    data = load_backblaze(args.data_dir, args.model, DEFAULT_SMART, args.max_drives,
+                          args.L, args.seed, args.landmark_days)
     if int(data["delta"].sum()) < 2:
-        sys.exit("Fewer than 2 events after loading; cannot evaluate. Add more quarters of data.")
+        sys.exit("Fewer than 2 post-landmark events; cannot evaluate. Add quarters or lower --landmark_days.")
     splits = train_val_test_split(data, seed=args.seed)
     results = {"meta": {"dataset": "Backblaze", "model": args.model,
                         "n_drives": int(len(data["y"])), "events": int(data["delta"].sum()),
-                        "censoring": data["achieved_censoring"], "horizon_days": data["horizon_days"]},
+                        "censoring": data["achieved_censoring"],
+                        "landmark_days": data["landmark_days"], "future_horizon_days": data["horizon_days"]},
                "results": {}}
     for name, spec in MODEL_ZOO.items():
         model = CA_CTNS(in_ch=data["control"].shape[2], hidden=32, encoder=spec["encoder"],
@@ -154,8 +170,8 @@ def main():
         Sv = predict_survival(model, splits["val"], data["t"])
         m["cov@90"] = conformal_lower_bound(Sv, splits["val"], S, splits["test"], data["t"], alpha=0.1)["coverage"]
         results["results"][name] = m
-        print(f"{name:34s} Uno-C={m['uno_c']:.3f} IBS={m['ibs']:.4f} "
-              f"D-cal p={m['dcal_p']:.3f} cov@90={m['cov@90']}")
+        print(f"{name:34s} Uno-C={m['uno_c']:.3f} Harrell-C={m['harrell_c']:.3f} "
+              f"IBS={m['ibs']:.4f} D-cal p={m['dcal_p']:.3f} cov@90={m['cov@90']}")
 
     os.makedirs(args.out, exist_ok=True)
     json.dump(results, open(os.path.join(args.out, "metrics.json"), "w"), indent=2)
