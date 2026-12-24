@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it (and the associated paper)."
+title: "CA-CTNS: censoring-aware continuous-time neural survival for time-to-failure prediction under right censoring"
+abstract: "Code and benchmark for CA-CTNS: a neural controlled differential equation survival model that reads the event hazard and the observation/censoring intensity off a shared latent state (dependent censoring), trained with a calibration-aware objective and conformalised time-to-failure intervals, evaluated against Cox-, SODEN- and Bleistein-style baselines on a reproducible synthetic benchmark and the public Backblaze Drive Stats dataset."
+authors:
+  - family-names: "Rai"
+    given-names: "Akhilesh"
+    email: "akhil_rai@outlook.com"
+    affiliation: "Citibank, Pune, India"
+  - family-names: "Bandopadhyay"
+    given-names: "Sarthak Saptarshi"
+    email: "sarthaksb@ieee.org"
+    affiliation: "Citibank, Dallas, TX, USA"
+  - family-names: "Krovi"
+    given-names: "Dilip Srinivas"
+    email: "krovidilipsrinivas@gmail.com"
+    affiliation: "Citibank, Dallas, TX, USA"
+license: MIT
+repository-code: "https://github.com/raitheone-svg/ca-ctns"
+keywords: [survival analysis, neural controlled differential equations, right censoring, calibration, conformal prediction, predictive maintenance]

@@ -1,0 +1,13 @@
+{
+  "title": "CA-CTNS: Censoring-Aware Continuous-Time Neural Survival for Time-to-Failure Prediction under Right Censoring (code and benchmark)",
+  "description": "Code, configuration, synthetic survival benchmark and the Backblaze Drive Stats pipeline for the Neurocomputing manuscript 'Continuous-Time Neural Survival Learning for Time-to-Failure Prediction from Irregular Operational Traces under Right Censoring.' CA-CTNS is a neural controlled differential equation (NCDE) latent-state encoder feeding a continuous-time nonlinear hazard, with the observation/censoring intensity modelled jointly on the shared latent state (dependent censoring), trained with a calibration-aware objective and conformalised time-to-failure intervals. It is evaluated against Cox-, SODEN- and Bleistein-style baselines on a reproducible synthetic benchmark (three hazard regimes, censoring sweep, five seeds) and on the public Backblaze Drive Stats dataset, all on x86 CPU.",
+  "upload_type": "software",
+  "creators": [
+    { "name": "Rai, Akhilesh", "affiliation": "Citibank, Pune, India" },
+    { "name": "Bandopadhyay, Sarthak Saptarshi", "affiliation": "Citibank, Dallas, TX, USA" },
+    { "name": "Krovi, Dilip Srinivas", "affiliation": "Citibank, Dallas, TX, USA" }
+  ],
+  "keywords": ["survival analysis", "neural controlled differential equations", "right censoring", "dependent censoring", "survival calibration", "conformal prediction", "predictive maintenance", "reliability"],
+  "access_right": "open",
+  "license": "MIT"
+}

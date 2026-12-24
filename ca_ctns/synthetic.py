@@ -54,7 +54,7 @@ def _true_hazard(scenario, X, t):
 
 
 def make_synthetic(n=600, scenario="S2", censoring=0.4, informative=False,
-                   L=25, seed=0):
+                   L=25, seed=0, dependence=1.0):
     """Generate one synthetic cohort.
 
     Returns a dict of numpy arrays:
@@ -96,11 +96,13 @@ def make_synthetic(n=600, scenario="S2", censoring=0.4, informative=False,
             T[i] = t[min(k, L - 1)]
 
     # --- censoring times (tuned to hit the target censoring fraction) ---------
-    if informative:
+    if informative and dependence > 0:
         r_scalar = np.log(lam[:, 0] + 1e-6)      # proxy for unit health at start
-        modifier = 0.3 + 0.7 * _sigmoid(-1.5 * (r_scalar - r_scalar.mean()))  # risky -> smaller -> earlier censor
+        z = (r_scalar - r_scalar.mean()) / (r_scalar.std() + 1e-6)
+        # dependence=0 -> modifier 1 (independent); larger -> risky units censored earlier.
+        modifier = np.clip(np.exp(-0.8 * dependence * z), 0.2, 3.0)
     else:
-        modifier = np.ones(n)
+        modifier = np.ones(n)                    # independent censoring
     base_c = rng.uniform(0.05, 1.0, size=n) * modifier
 
     def frac_censored(scale):

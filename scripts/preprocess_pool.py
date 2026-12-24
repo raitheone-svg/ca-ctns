@@ -27,15 +27,34 @@ def main():
         sys.exit(f"No CSVs under {args.data_dir}")
     os.makedirs(args.out, exist_ok=True)
 
+    def _safe_read(f, cols):
+        try:
+            df = pd.read_csv(f, usecols=lambda c: c in cols)
+        except Exception as e:
+            try:
+                df = pd.read_csv(f)
+                df = df[[c for c in cols if c in df.columns]]
+            except Exception as e2:
+                print(f"  SKIP (unreadable): {f} ({e2})", flush=True)
+                return None
+        if df is None or len(df) == 0 or "model" not in df.columns or "failure" not in df.columns:
+            print(f"  SKIP (empty/missing cols): {f}", flush=True)
+            return None
+        return df
+
     # Pass 1: count failures per model (read only 2 columns -> fast)
     print(f"Pass 1/2: counting failures across {len(files)} files ...")
     fails = {}
     for i, f in enumerate(files):
-        df = pd.read_csv(f, usecols=lambda c: c in {"model", "failure"})
+        df = _safe_read(f, {"model", "failure"})
+        if df is None:
+            continue
         for m, c in df.groupby("model")["failure"].sum().items():
             fails[m] = fails.get(m, 0) + int(c)
         if (i + 1) % 30 == 0:
             print(f"  {i+1}/{len(files)}", flush=True)
+    if not fails:
+        sys.exit("ERROR: no usable CSVs found; nothing counted. Check data_dir / re-download.")
     top = sorted(fails.items(), key=lambda kv: -kv[1])[:args.topk]
     sel = [m for m, _ in top]
     print("Top models by failures:")
@@ -46,10 +65,9 @@ def main():
     print(f"Pass 2/2: extracting {len(sel)} models ...")
     written = {m: False for m in sel}
     for i, f in enumerate(files):
-        try:
-            df = pd.read_csv(f, usecols=lambda c: c in set(KEEP))
-        except Exception:
-            df = pd.read_csv(f); df = df[[c for c in KEEP if c in df.columns]]
+        df = _safe_read(f, set(KEEP))
+        if df is None:
+            continue
         df = df[df["model"].isin(sel)]
         for m, g in df.groupby("model"):
             p = os.path.join(args.out, f"{m}.csv")
@@ -57,6 +75,8 @@ def main():
             written[m] = True
         if (i + 1) % 30 == 0:
             print(f"  {i+1}/{len(files)}", flush=True)
+    if not any(written.values()):
+        sys.exit("ERROR: no rows extracted for the selected models; bb_pool not created.")
 
     total = 0
     for m in sel:
