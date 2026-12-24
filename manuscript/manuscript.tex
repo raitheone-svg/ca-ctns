@@ -1,9 +1,10 @@
 %% =====================================================================
-%% Neurocomputing (Elsevier) manuscript -- CA-CTNS.
+%% Neurocomputing (Elsevier) manuscript.
 %% elsarticle, numbered references. Compile: pdflatex manuscript (x2).
-%% Synthetic numbers are five-seed CPU means; the Backblaze result is a
-%% five-seed, eight-model-pooled, two-quarter real-data run under a landmark
-%% protocol (measured on the released code).
+%% Benchmark + leakage-protocol study. Real-data: 15-seed, 4-quarter,
+%% 8-model-pooled Backblaze run under a landmark protocol, with within-model
+%% stratification and paired significance tests (measured on the released code).
+%% Synthetic + dependence-sweep numbers are multi-seed CPU means (measured).
 %% Author metadata/CRediT/funding are placeholders to be confirmed.
 %% =====================================================================
 \documentclass[preprint,review,12pt]{elsarticle}
@@ -22,8 +23,9 @@
 
 \begin{frontmatter}
 
-\title{Continuous-Time Neural Survival Learning for Time-to-Failure
-Prediction from Irregular Operational Traces under Right Censoring}
+\title{Leakage-Free Benchmarking of Continuous-Time Neural Survival Models
+for Time-to-Failure Prediction from Irregular Operational Traces under
+Right Censoring}
 
 \author[inst1]{Akhilesh Rai\corref{cor1}}
 \ead{akhil_rai@outlook.com}
@@ -31,52 +33,53 @@ Prediction from Irregular Operational Traces under Right Censoring}
 \author[inst2]{Sarthak Saptarshi Bandopadhyay\fnref{fn1}}
 \ead{sarthaksb@ieee.org}
 \fntext[fn1]{Member, IEEE.}
-\author[inst2]{Dilip Srinivas Krovi}
-\ead{krovidilipsrinivas@gmail.com}
+\author[inst3]{Manash Chanda}
+\ead{manash@msit.edu.in}
 
 \affiliation[inst1]{organization={Citibank}, city={Pune}, country={India}}
 \affiliation[inst2]{organization={Citibank}, city={Dallas, TX}, country={USA}}
+\affiliation[inst3]{organization={Meghnad Saha Institute of Technology},
+city={Kolkata, West Bengal}, country={India}}
 
 \begin{abstract}
 Predicting the time to failure of components from operational telemetry is a
-right-censored survival problem on irregularly sampled, time-dependent
-covariates. Continuous-time neural survival models---ordinary-differential-equation
-hazard networks and neural controlled differential equation (NCDE) intensity
-models---now handle irregular histories, but two assumptions persist: censoring
-is treated as independent of the observed history, and models are selected and
-reported mainly by discrimination (the concordance index), which is blind to
-calibration. We present CA-CTNS, a censoring-aware continuous-time neural
-survival network: an NCDE latent-state encoder feeding a continuous-time
-nonlinear hazard, with the observation/censoring intensity modelled jointly on
-the \emph{shared} latent state (dependent censoring), trained with a
-calibration-aware objective and equipped with conformalised time-to-failure
-intervals. We evaluate on a reproducible synthetic benchmark (three hazard
-regimes, a censoring sweep) and on the public Backblaze Drive Stats dataset. The
-findings are reported without inflation. On synthetic data CA-CTNS leads on
-discrimination in the nonlinear and non-proportional regimes and attains
-near-nominal interval coverage, with no method a consistent winner on calibration
-or coverage at this scale. On real drive telemetry, under a
-leakage-free landmark protocol that fixes the covariate window so observation
-length cannot encode the outcome (verified to score at chance on a pure-noise
-control), CA-CTNS attains the best discrimination (Harrell's C $0.764$, Uno's C
-$0.727$) and the best integrated Brier score across $1{,}192$ failures pooled from
-eight drive models, leading on Harrell's C in four of five seeds; the margin over
-the strongest baseline is modest and within run-to-run variation, and on
-time-dependent concordance an ODE-hazard baseline is marginally ahead. Code, the
-synthetic benchmark and the Backblaze pipeline are released.
+right-censored survival problem on irregularly sampled, time-dependent covariates,
+and continuous-time neural survival models---ODE hazard networks and neural
+controlled differential equation (NCDE) intensity models---are increasingly applied
+to it. We report that the standard way of framing this task leaks the label: when a
+covariate path is taken over each unit's whole observed window, the window length
+encodes the outcome (an event path ends at failure, a censored path runs to the
+horizon), and every model reads it off, inflating concordance toward $1.0$. On a
+pure-noise control all methods score above $0.95$ under the naive framing and fall
+to chance ($\approx\!0.5$) once a fixed-length \emph{landmark} window is imposed.
+Using this leakage-free protocol we then benchmark four continuous-time neural
+survival designs---Cox-NN, an ODE-hazard model (SODEN-style), an NCDE log-linear
+model (Bleistein-style), and a full design combining an NCDE encoder, a nonlinear
+hazard, a shared-state dependent-censoring head and calibration-aware
+training---on the public Backblaze Drive Stats dataset (15 seeds, four quarters,
+$2{,}528$ failures) and on a synthetic benchmark. We evaluate discrimination
+\emph{within} drive model, not only pooled, and find that pooling inflates
+concordance by about $0.07$. The honest findings are negative for added complexity:
+the simple ODE-hazard model is the strongest (within-model Harrell's C $0.696$,
+significantly ahead of the NCDE-based full design, $0.680$, paired $p\!=\!0.001$),
+and a controlled dependence sweep shows the dependent-censoring head yields no
+calibration or discrimination benefit even as censoring dependence grows. We
+release the code, the synthetic benchmark, the Backblaze pipeline and the leakage
+diagnostic, and argue the landmark protocol and within-model evaluation should be
+default practice for survival-from-telemetry.
 \end{abstract}
 
 \begin{highlights}
-\item A censoring-aware continuous-time neural survival model (CA-CTNS) with an NCDE encoder.
-\item Joint event-and-observation intensity on a shared latent state models dependent censoring.
-\item Calibration-aware training plus conformalised time-to-failure prediction intervals.
-\item On real Backblaze telemetry (eight-model pool, $1{,}192$ events) CA-CTNS gives the best Harrell's C ($0.764$).
-\item A landmark protocol removes observation-window-length leakage, verified at chance on a noise control.
+\item Observation-window-length leakage inflates survival concordance toward $1.0$ on operational traces.
+\item A fixed-length landmark protocol removes it; verified at chance ($C\!\approx\!0.5$) on a pure-noise control.
+\item A leakage-free, 15-seed, within-model-stratified benchmark on Backblaze ($2{,}528$ failures).
+\item A simple ODE-hazard model is strongest; an NCDE encoder and a dependent-censoring head do not help.
+\item Pooling drive models inflates concordance by $\sim\!0.07$ vs.\ within-model evaluation.
 \end{highlights}
 
 \begin{keyword}
 Survival analysis \sep Neural controlled differential equations \sep
-Right censoring \sep Survival calibration \sep Conformal prediction \sep
+Data leakage \sep Landmarking \sep Benchmarking \sep Right censoring \sep
 Predictive maintenance
 \end{keyword}
 
@@ -87,55 +90,63 @@ Predictive maintenance
 \label{sec:intro}
 Large fleets of hardware fail component by component, and operators want not a
 yes/no failure flag but a time-to-failure distribution they can act on: when to
-schedule maintenance, how much risk a component carries over the next horizon,
-and how confident the estimate is. This is a survival-analysis problem with two
-features that make it hard. Observation is irregular and multivariate: telemetry
-such as utilisation, error counts and latency arrives at uneven times with gaps.
-And the data are right-censored: many components never fail within the
-observation window, so their failure times are known only to exceed a censoring
-time.
+schedule maintenance, how much risk a component carries over the next horizon, and
+how confident the estimate is. This is a survival-analysis problem with two features
+that make it hard. Observation is irregular and multivariate: telemetry such as
+utilisation, error counts and latency arrives at uneven times with gaps. And the
+data are right-censored: many components never fail within the observation window, so
+their failure times are known only to exceed a censoring time.
 
-Classical survival models---the Cox proportional-hazards
-model~\cite{cox1972regression} and Random Survival
-Forests~\cite{ishwaran2008rsf}---and the first wave of neural survival models
-(DeepSurv~\cite{katzman2018deepsurv}, DeepHit~\cite{lee2018deephit}, Deep Survival
-Machines~\cite{nagpal2021dsm}) handle censoring but assume proportional hazards
-or operate in discretised time, and they take static or last-value covariates. A
-more recent line models the hazard in continuous time with neural differential
-equations: SODEN~\cite{tang2022soden} parameterises the event-time distribution
-with an ordinary differential equation, and Bleistein et
-al.~\cite{bleistein2024dynamic} drive a counting-process intensity with a neural
-controlled differential equation (NCDE)~\cite{kidger2020ncde} over the irregular
-covariate path. These methods largely close the gap between irregular histories
-and continuous-time hazards.
+Continuous-time neural survival models now handle irregular histories:
+SODEN~\cite{tang2022soden} parameterises the event-time distribution with an
+ordinary differential equation, and Bleistein et al.~\cite{bleistein2024dynamic}
+drive a counting-process intensity with a neural controlled differential equation
+(NCDE)~\cite{kidger2020ncde} over the irregular covariate path. A natural next step
+is to add machinery---richer encoders, a model of dependent censoring, calibration
+objectives---and to report gains by the concordance index on a pooled real dataset.
+We set out to do exactly this, and in the process found that the usual experimental
+framing is unsound in two ways that, once corrected, overturn the apparent gains.
 
-Two assumptions persist. First, censoring is assumed independent of the event
-given covariates, which breaks when the decision to stop observing a component
-depends on its latent health---exactly the regime of operational fleets, where
-risky units are withdrawn or monitored differently. Second, evaluation privileges
-the concordance index, which measures only ranking and is insensitive to whether
-predicted survival probabilities are calibrated~\cite{haider2020effective}. We
-address both. Our contributions are:
+\textbf{First, a label leak.} If each unit's covariate path is taken over its whole
+observed window---the default in telemetry survival pipelines---then the length of
+that window encodes the outcome: an event unit's path ends at failure, a censored
+unit's runs to the horizon. Any model, including a plain Cox network, can separate
+events from censored units by where the path stops, so concordance climbs toward
+$1.0$ without any genuine failure-time signal. We make the leak explicit with a
+pure-noise control and remove it with a fixed-length \emph{landmark}
+protocol~\cite{vanhouwelingen2007landmark}.
+
+\textbf{Second, a pooling confound.} Real failures are rare, so studies pool several
+device families to obtain enough events. A concordance index computed over the pool
+then rewards separating reliable families from unreliable ones---a between-group
+effect---as much as ranking failure times within a family. We therefore report
+\emph{within-model} concordance alongside pooled.
+
+Correcting both, and evaluating with enough seeds and events to attach significance,
+we find that added model complexity does not pay: a simple ODE-hazard model is the
+strongest, an NCDE encoder and a shared-state dependent-censoring head do not help,
+and a controlled sweep shows the dependent-censoring head gives no benefit even as
+censoring dependence grows. Our contributions are:
 \begin{enumerate}
-\item \textbf{CA-CTNS}, a continuous-time neural survival model that reads both
-the event hazard and the observation/censoring intensity off a shared NCDE latent
-state, giving a likelihood that remains valid under history-dependent
-(informative) censoring;
-\item a \textbf{calibration-aware objective} combining the censoring-aware
-likelihood with an inverse-probability-of-censoring-weighted (IPCW) integrated
-Brier term, plus \textbf{conformalised time-to-failure intervals} with empirical
-coverage control;
-\item a \textbf{reproducible synthetic benchmark} over three hazard regimes and a
-censoring sweep, and a real-data evaluation on the public Backblaze Drive Stats
-dataset, with a released, dependency-light implementation.
+\item \textbf{A leakage diagnosis and a landmark protocol.} We identify
+observation-window-length leakage in survival-from-telemetry, demonstrate it with a
+pure-noise control (naive framing $C\!>\!0.95$; landmark $C\!\approx\!0.5$), and give
+a fixed-window landmark protocol that removes it.
+\item \textbf{A leakage-free, well-powered, within-model-stratified benchmark} of
+four continuous-time neural survival designs on the public Backblaze Drive Stats
+dataset (15 seeds, four quarters, $2{,}528$ failures) and a reproducible synthetic
+benchmark, with paired significance tests.
+\item \textbf{Honest findings, including negative ones:} the simple ODE-hazard model
+is best; the NCDE encoder, the dependent-censoring head and the calibration term do
+not improve discrimination or calibration here; pooling inflates concordance by
+$\sim\!0.07$. We release code, data pipeline and the leakage diagnostic.
 \end{enumerate}
-\textbf{Scope and honesty.} The NCDE-plus-hazard substrate is established
-(SODEN~\cite{tang2022soden}; Bleistein et al.~\cite{bleistein2024dynamic}); our
-delta is the dependent-censoring model, the calibration-first protocol, and the
-reliability application. All training is CPU-only by design (for reproducibility),
-which bounds model size. The real-data run uses a leakage-free landmark protocol
-over two quarters and eight pooled drive models; we delimit each claim accordingly
-and report a modest, honestly bounded discrimination advantage.
+\textbf{Scope and honesty.} The model substrates are
+established (SODEN~\cite{tang2022soden}; Bleistein et
+al.~\cite{bleistein2024dynamic}); our contribution is methodological rigour---the
+leakage-free protocol, within-model evaluation, and a candid benchmark---rather than
+a new state-of-the-art model. All training is CPU-only by design (for
+reproducibility), which bounds model size; we delimit each claim accordingly.
 
 %% ==================================================================
 \section{Related work}
@@ -143,54 +154,64 @@ and report a modest, honestly bounded discrimination advantage.
 
 \paragraph{Statistical and neural survival}
 The Cox model~\cite{cox1972regression} is the semiparametric workhorse; Random
-Survival Forests~\cite{ishwaran2008rsf} relax linearity. DeepSurv~\cite{katzman2018deepsurv}
-is a deep nonlinear Cox model and retains proportional hazards;
-Cox-Time~\cite{kvamme2019time} relaxes it; DeepHit~\cite{lee2018deephit} learns a
-discrete-time event-time distribution; Deep Survival
-Machines~\cite{nagpal2021dsm} use a parametric mixture. These are strong baselines
-but are discrete-time or proportional and consume covariates statically.
+Survival Forests~\cite{ishwaran2008rsf} relax linearity.
+DeepSurv~\cite{katzman2018deepsurv} is a deep nonlinear Cox model and retains
+proportional hazards; Cox-Time~\cite{kvamme2019time} relaxes it;
+DeepHit~\cite{lee2018deephit} learns a discrete-time event-time distribution; Deep
+Survival Machines~\cite{nagpal2021dsm} use a parametric mixture. These are strong
+baselines but are discrete-time or proportional and consume covariates statically.
 
 \paragraph{Continuous-time neural survival}
-Neural ODEs~\cite{chen2018neural}, Latent ODEs~\cite{rubanova2019latent} and
-Neural CDEs~\cite{kidger2020ncde} provide continuous-time representation learning
-for irregular series. SODEN~\cite{tang2022soden} models the event-time
-distribution through an ODE with a censored likelihood; Bleistein et
-al.~\cite{bleistein2024dynamic} model a counting-process intensity as the solution
-of a controlled differential equation on an NCDE latent state, with explicit right
-censoring. CA-CTNS builds directly on this substrate and adds a dependent-censoring
-head and a calibration-first objective. Informative (dependent) censoring is
-classically addressed with copula models that posit a fixed dependence between the
-event and censoring times~\cite{emura2018copula}; we instead route the dependence
-through a shared latent state. Landmarking~\cite{vanhouwelingen2007landmark} is the
-standard device for dynamic prediction from longitudinal covariates and underlies
-our leakage-free real-data protocol.
+Neural ODEs~\cite{chen2018neural}, Latent ODEs~\cite{rubanova2019latent} and Neural
+CDEs~\cite{kidger2020ncde} provide continuous-time representation learning for
+irregular series. SODEN~\cite{tang2022soden} models the event-time distribution
+through an ODE with a censored likelihood; Bleistein et
+al.~\cite{bleistein2024dynamic} model a counting-process intensity as the solution of
+a controlled differential equation on an NCDE latent state, with explicit right
+censoring. We benchmark reimplementations of these substrates together with a full
+design that adds an NCDE encoder, a shared-state dependent-censoring head and
+calibration-aware training. Informative (dependent) censoring is classically
+addressed with copula models that posit a fixed dependence between the event and
+censoring times~\cite{emura2018copula}; the shared-state head is an alternative that
+routes dependence through a latent state, which we test directly.
 
-\paragraph{Evaluation and application}
-Discrimination is measured by Harrell's C~\cite{harrell1982evaluating}, Uno's IPCW
-C~\cite{uno2011c} and Antolini's time-dependent concordance~\cite{antolini2005time};
-calibration and accuracy by the integrated Brier score~\cite{graf1999assessment}
-and D-calibration~\cite{haider2020effective}. On storage reliability, survival
-analysis of Backblaze SMART telemetry appears in Ahmed and
+\paragraph{Landmarking, evaluation and leakage}
+Landmarking~\cite{vanhouwelingen2007landmark} is the standard device for dynamic
+prediction from longitudinal covariates and is the basis of our leakage-free
+protocol. Discrimination is measured by Harrell's C~\cite{harrell1982evaluating},
+Uno's IPCW C~\cite{uno2011c} and Antolini's time-dependent
+concordance~\cite{antolini2005time}; calibration and accuracy by the integrated
+Brier score~\cite{graf1999assessment} and D-calibration~\cite{haider2020effective}.
+Concordance alone is insensitive to calibration~\cite{haider2020effective}, and, as
+we show, is easily inflated by construction leaks; we therefore report a battery of
+metrics, a noise control, and within-group stratification. On storage reliability,
+survival analysis of Backblaze SMART telemetry appears in Ahmed and
 Green~\cite{ahmed2024leveraging}.
 
 %% ==================================================================
-\section{Problem formulation and method}
+\section{Problem formulation and models benchmarked}
 \label{sec:method}
 
 \paragraph{Setup}
 For component $i$ let $T_i$ be the true failure time and $C_i$ the censoring time.
 We observe $Y_i=\min(T_i,C_i)$ and the event indicator
-$\delta_i=\mathbf{1}(T_i\le C_i)$, together with a multivariate, irregularly
-sampled telemetry path $X_i(t)$ and its history $\mathcal{H}_i(t)$. The target is
-the conditional survival function
-$S_i(t\mid\mathcal{H}_i(t))=P(T_i>t\mid\mathcal{H}_i(t))$. The standard assumption
-is independent censoring, $T_i\perp C_i\mid\mathcal{H}_i(t)$; we relax it and let
-$C_i$ depend on the same latent health that drives $T_i$.
+$\delta_i=\mathbf{1}(T_i\le C_i)$, together with a multivariate, irregularly sampled
+telemetry path $X_i(t)$ and its history $\mathcal{H}_i(t)$. The target is the
+conditional survival function
+$S_i(t\mid\mathcal{H}_i(t))=P(T_i>t\mid\mathcal{H}_i(t))$.
+
+\paragraph{Design axes}
+We benchmark four designs that span three axes: the \emph{encoder} (a static MLP,
+a GRU, or an NCDE latent state), the \emph{hazard readout} (log-linear/proportional
+or continuous nonlinear), and whether an \emph{observation/censoring intensity} is
+modelled jointly on the shared latent state. Table~\ref{tab:bb} names them: Cox-NN
+(MLP, log-linear; DeepSurv-style), ODE-Hazard (GRU, nonlinear; SODEN-style),
+NCDE-LogLinear (NCDE, log-linear; Bleistein-style), and the full design (NCDE,
+nonlinear, dependent-censoring head, calibration-aware), which we label CA-CTNS.
 
 \paragraph{Continuous-time latent state}
-The latent representation evolves as a neural controlled differential equation
-driven by the control path $X_i$, solved with an explicit Euler step that uses no
-future observations:
+The NCDE latent representation evolves driven by the control path $X_i$, solved with
+an explicit Euler step that uses no future observations:
 \begin{equation}
 dz_i(t)=f_\theta\!\big(z_i(t)\big)\,dX_i(t),\qquad
 z_i(t_{k+1})=z_i(t_k)+f_\theta\!\big(z_i(t_k)\big)\big(X_i(t_{k+1})-X_i(t_k)\big).
@@ -198,151 +219,209 @@ z_i(t_{k+1})=z_i(t_k)+f_\theta\!\big(z_i(t_k)\big)\big(X_i(t_{k+1})-X_i(t_k)\big
 \end{equation}
 
 \paragraph{Hazard, survival and censoring intensity}
-The event hazard is a non-negative nonlinear readout of the state and a time basis
-$\phi(t)$; a second head reads the censoring intensity off the \emph{same} state:
+The event hazard is a non-negative readout of the state and a time basis $\phi(t)$;
+the full design adds a second head for the censoring intensity off the \emph{same}
+state:
 \begin{equation}
 \lambda_\theta(t\mid\mathcal{H}_i)=\mathrm{softplus}\big(g_\theta(z_i(t),\phi(t))\big),
 \qquad
 \mu_\theta(t\mid\mathcal{H}_i)=\mathrm{softplus}\big(h_\theta(z_i(t),\phi(t))\big).
 \label{eq:hazard}
 \end{equation}
-With $\Lambda_i(t)=\int_0^t\lambda_i(s)\,ds$ and $M_i(t)=\int_0^t\mu_i(s)\,ds$ the
+With $\Lambda_i(t)=\int_0^t\lambda_i(s)\,ds$ and $M_i(t)=\int_0^t\mu_i(s)\,ds$, the
 survival function is $S_i(t)=\exp(-\Lambda_i(t))$ and the event density is
-$f_i(t)=\lambda_i(t)S_i(t)$; integrals are evaluated on the observation grid by
-the trapezoidal rule, and the softplus keeps $S_i$ a valid survival function.
-
-\paragraph{Censoring-aware likelihood}
-Sharing the latent state makes censoring informative. The joint
-event-and-observation negative log-likelihood is
+$f_i(t)=\lambda_i(t)S_i(t)$; integrals use the trapezoidal rule on the grid and the
+softplus keeps $S_i$ a valid survival function. The joint event-and-observation
+negative log-likelihood is
 \begin{equation}
 \mathcal{L}_{\mathrm{NLL}}(\theta)=-\sum_i\Big[\delta_i\log\lambda_i(Y_i)-\Lambda_i(Y_i)
-+(1-\delta_i)\log\mu_i(Y_i)-M_i(Y_i)\Big].
++(1-\delta_i)\log\mu_i(Y_i)-M_i(Y_i)\Big];
 \label{eq:nll}
 \end{equation}
-Setting the censoring head to zero recovers the standard right-censored event NLL
-used by the independent-censoring baselines.
+setting the censoring head to zero recovers the standard right-censored event NLL
+used by the independent-censoring designs. The dependent-censoring head is valid
+under a \emph{latent-sufficiency} assumption---conditional on $z_i(t)$, the event and
+censoring counting-process increments are independent---which is weaker than marginal
+independence but requires the latent state to capture all common drivers of failure
+and of the decision to stop observing. We treat this as a modelling assumption and
+test its payoff directly (Section~\ref{sec:results}).
 
 \paragraph{Calibration-aware objective and conformal intervals}
-The total objective adds a differentiable IPCW integrated Brier term,
-$\mathcal{L}=\mathcal{L}_{\mathrm{NLL}}+w\,\mathrm{IBS}_{\mathrm{IPCW}}$, so the
-model is selected for calibration rather than discrimination alone. With $\hat G$
-the Kaplan--Meier estimate of the censoring survival function, the
-inverse-probability-of-censoring-weighted integrated Brier score is
+The full design adds a differentiable IPCW integrated Brier term,
+$\mathcal{L}=\mathcal{L}_{\mathrm{NLL}}+w\,\mathrm{IBS}_{\mathrm{IPCW}}$. With
+$\hat G$ the Kaplan--Meier estimate of the censoring survival function,
 \begin{equation}
 \mathrm{IBS}_{\mathrm{IPCW}}=\frac{1}{|\mathcal{T}|}\sum_{t\in\mathcal{T}}\frac{1}{N}\sum_{i}
 \left[\frac{\mathbf{1}(Y_i>t)\,\big(1-S_i(t)\big)^2}{\hat G(t)}
 +\frac{\mathbf{1}(Y_i\le t,\ \delta_i=1)\,S_i(t)^2}{\hat G(Y_i)}\right],
 \label{eq:ibs}
 \end{equation}
-which reweights the squared survival residual so that censored subjects do not bias
-the score~\cite{graf1999assessment}. For uncertainty we form weighted
-split-conformal lower bounds on the time to failure: on a held-out calibration set
-we take the empirical $\alpha$-quantile $\hat q$ of the nonconformity scores
-$r_i=\hat m_i-Y_i$ over observed events (with $\hat m_i$ the model's median
-time-to-failure) and report the lower bound $\hat L_i=\hat m_i-\hat q$, with
-empirical coverage against a nominal $1-\alpha=0.90$ target. We report the
-\emph{achieved} coverage honestly; at the present scale it falls short of nominal
-(Section~\ref{sec:results}), so the intervals are a calibrated diagnostic rather
-than a finite-sample guarantee under the IPCW reweighting.
-
-\paragraph{Identifiability under dependent censoring}
-The shared-state likelihood~(\ref{eq:nll}) is valid under a \emph{latent-sufficiency}
-assumption: conditional on the NCDE state $z_i(t)$, the increments of the event and
-censoring counting processes $N^{\mathrm{event}}_i$ and $N^{\mathrm{cens}}_i$ (with
-intensities $\lambda_i$ and $\mu_i$ from~(\ref{eq:hazard})) are independent,
-\begin{equation}
-dN^{\mathrm{event}}_i(t)\ \perp\ dN^{\mathrm{cens}}_i(t)\ \mid\ z_i(t).
-\label{eq:latentsuff}
-\end{equation}
-This is weaker than marginal independence $T_i\perp C_i$, but stronger than assuming
-nothing: it requires the latent state to capture all common drivers of failure and
-of the decision to stop observing. Under~(\ref{eq:latentsuff}) the joint negative
-log-likelihood factorises into the event and censoring terms of~(\ref{eq:nll}) and
-the event hazard is identifiable without assuming independent censoring; setting the
-censoring intensity to zero recovers the ordinary right-censored estimator, which is
-biased when censoring depends on latent health. The assumption is not directly
-testable on observational data; we validate it on synthetic data whose generator
-satisfies it by construction and treat it as a modelling assumption on real fleets
-(Section~\ref{sec:discussion}). Copula-based dependent-censoring
-models~\cite{emura2018copula} make a complementary choice---a fixed dependence
-structure between $T$ and $C$---whereas the latent-state route avoids specifying a
-copula at the cost of the sufficiency assumption.
+reweighting the squared survival residual so censored subjects do not bias the
+score~\cite{graf1999assessment}. For uncertainty we form weighted split-conformal
+lower bounds on the time to failure: on a calibration set we take the empirical
+$\alpha$-quantile $\hat q$ of the nonconformity scores $r_i=\hat m_i-Y_i$ over
+observed events ($\hat m_i$ the model's median time-to-failure) and report
+$\hat L_i=\hat m_i-\hat q$ with empirical coverage against a nominal $0.90$ target.
 
 %% ==================================================================
 \section{Experimental setup}
 \label{sec:setup}
 
-\paragraph{Synthetic benchmark}
-Telemetry trajectories are generated as latent-driven multivariate processes
-sampled on a shared grid with $\sim\!35\%$ of points dropped per subject
-(irregular sampling and missingness). Failure times are drawn by inverse-transform
-from known time-dependent hazards under three regimes: S1 nonlinear proportional
-hazards, S2 time-varying covariate effects, S3 non-proportional time-dependent
-hazards. Censoring is informative and scaled toward targets of $20/40/60\%$; we
-report the achieved rate because a high hazard can make low targets unreachable
-(administrative censoring at the window end floors the rate near $41\%$). Each cell
-uses $n=700$ subjects and five seeds.
+\paragraph{The landmark protocol}
+To prevent observation-window-length leakage, every unit contributes the
+\emph{same} fixed covariate window---the first $W=30$ days from entry---and the
+target is time-to-failure \emph{after} the landmark~\cite{vanhouwelingen2007landmark};
+units failing within the window are excluded and censored units contribute their
+post-landmark follow-up. Because the input window is identical in length for every
+unit, its length can no longer encode the outcome. We validate the protocol with a
+\emph{pure-noise control} in which the covariates are replaced by noise: a correct
+pipeline must then score at chance.
 
 \paragraph{Real data: Backblaze Drive Stats}
 Backblaze Drive Stats is public and free under the MIT License (cite
 Backblaze~\cite{backblaze2025drivestats}): a daily record per drive with a failure
-flag and raw SMART attributes. We use two quarters (Q1--Q2 2025) and pool the eight
-drive models with the most failures, building one trajectory per drive from six
-SMART raw series (reallocated/pending/uncorrectable sectors, command-timeouts,
-power-on hours), standardised \emph{within} each model so heterogeneous families are
-comparable. \textbf{Landmark protocol.} Following dynamic-prediction
-landmarking~\cite{vanhouwelingen2007landmark}, and to prevent
-observation-window-length leakage---where a covariate path that ends at failure
-encodes the outcome through its length---every drive contributes the \emph{same}
-fixed covariate window (the
-first $W=30$ days from entry) and the target is time-to-failure \emph{after} the
-landmark; drives failing within the window are excluded and censored drives
-contribute their post-landmark follow-up. We verified on a pure-noise control (SMART
-replaced by noise) that all methods then score at chance ($C\approx0.5$), whereas a
-naive whole-window loader scores above $0.95$ purely from path length; the landmark
-loader removes that artefact. The loader keeps \emph{every} post-landmark failure
-and subsamples censored drives. This yields $8{,}000$ drives, $1{,}192$ failures
-($14.9\%$), $85.1\%$ right-censored, a $150$-day post-landmark horizon.
+flag and raw SMART attributes. We use four quarters (Q1--Q4 2025) and pool the eight
+drive models with the most failures, building one trajectory per drive from six SMART
+raw series (reallocated/pending/uncorrectable sectors, command-timeouts, power-on
+hours), standardised \emph{within} each model so heterogeneous families are
+comparable. The loader keeps \emph{every} post-landmark failure and subsamples
+censored drives, giving $8{,}000$ drives, $2{,}528$ failures ($31.6\%$), $68.4\%$
+right-censored, a $30$-day landmark and a $334$-day post-landmark horizon, over $15$
+seeds. We report concordance both pooled and \emph{within drive model}
+(macro-averaged over families with $\ge\!5$ test events), and compare methods with
+paired tests across seeds.
+
+\paragraph{Synthetic benchmark and dependence sweep}
+Telemetry trajectories are latent-driven multivariate processes on a shared grid
+with $\sim\!35\%$ of points dropped per subject (irregular sampling and
+missingness). Failure times are drawn by inverse-transform from known
+time-dependent hazards under three regimes: S1 nonlinear proportional hazards, S2
+time-varying covariate effects, S3 non-proportional time-dependent hazards.
+Censoring can be made informative with a tunable \emph{dependence} strength in which
+higher-risk units are withdrawn earlier; a sweep over this strength lets us test
+whether the dependent-censoring head helps as dependence grows. Each synthetic cell
+uses $n=700$--$800$ subjects and five seeds.
 
 \paragraph{Baselines, protocol and metrics}
-CA-CTNS is compared against Cox-NN (DeepSurv-style, log-linear proportional risk),
-ODE-Hazard (SODEN-style, continuous nonlinear hazard without a CDE encoder) and
-NCDE-LogLinear (Bleistein-style, NCDE encoder with a log-linear intensity and
-independent censoring). These are mechanistic reimplementations in one shared
-harness, not the original authors' code; a submission should additionally run the
-reference implementations. We use component-level $70/15/15$ train/validation/test
-splits, validation-only model selection and early stopping, and report Harrell's,
-Uno's and Antolini's concordance (discrimination), the IPCW integrated Brier score
-and D-calibration (calibration), and conformal interval coverage. The concordance
-index is never reported alone.
+The four designs are mechanistic reimplementations in one shared harness, not the
+original authors' code; a camera-ready should additionally run the reference
+implementations and a discrete-time baseline (DeepHit, Random Survival Forests). We
+use component-level $70/15/15$ train/validation/test splits, validation-only model
+selection and early stopping, and report Harrell's, Uno's and Antolini's concordance
+(discrimination), the IPCW integrated Brier score and D-calibration (calibration),
+and conformal interval coverage. Concordance is never reported alone.
 
 \paragraph{Compute}
-All training is CPU-only (a four-core x86 GitHub Codespace for the headline runs;
-an aarch64 shell for cross-checks), with a compact model (hidden width $24$--$32$,
-$\sim\!0.1$M parameters) by design, so the learned-model numbers are conservative.
+All training is CPU-only (an aarch64 laptop for the headline runs; an x86 container
+for cross-checks), with a compact model (hidden width $24$--$32$, $\sim\!0.1$M
+parameters) by design, so the learned-model numbers are conservative.
 
 %% ==================================================================
 \section{Results}
 \label{sec:results}
 
-\subsection{Synthetic benchmark}
-Table~\ref{tab:syn} reports five-seed means at $\sim\!60\%$ achieved censoring.
-CA-CTNS has the best discrimination in the nonlinear (S1) and non-proportional
-(S3) regimes, where the NCDE encoder and nonlinear hazard matter, and is within
-one standard deviation of the best in the time-varying regime (S2), where the
-pooled/log-linear baselines already discriminate well. Its conformal coverage is
-near nominal, though ODE-Hazard is marginally closer to $0.90$ in S1 and S2; the
-calibration (D-cal $p$) and IBS columns are competitive and do not cleanly separate
-the methods at this scale, with no single method best across the calibration and
-coverage columns.
+\subsection{Observation-window leakage and the landmark protocol}
+Under the naive framing---covariates over each drive's whole observed window---all
+four designs reach Harrell's and Uno's C of $0.95$--$0.99$ on the real data, and the
+scores \emph{rise} as the horizon lengthens, the signature of a construction
+artefact rather than a predictive gain. The pure-noise control makes the mechanism
+unambiguous: with SMART replaced by noise, the naive framing still scores above
+$0.95$ (the models separate events from censored units purely by where the path
+stops), whereas under the landmark protocol every method falls to chance,
+$C\approx0.47$--$0.53$. All results below use the landmark protocol.
+
+\subsection{Real-data benchmark (Backblaze)}
+Table~\ref{tab:bb} reports $15$-seed means. Two points stand out. \emph{(i) Pooling
+inflates concordance.} Pooled Harrell's C sits near $0.75$ but within-model Harrell's
+C near $0.68$ for every design---about $0.07$ of the pooled number is between-family
+separation, not within-family failure-time ranking. \emph{(ii) Simpler is better.}
+The ODE-hazard model (SODEN-style) is the strongest on every metric: within-model
+Harrell's C $0.696$, ahead of the NCDE-based full design ($0.680$); a paired test
+across seeds makes this significant (within-model $p\!=\!0.001$; pooled Harrell's C
+gap $-0.019$, $p\!=\!0.016$, ODE ahead in $12/15$ seeds; Antolini $p\!=\!0.046$). The
+full design is \emph{statistically tied} with Cox-NN and NCDE-LogLinear on
+within-model concordance ($p\!=\!0.57$ and $0.58$) and beats only NCDE-LogLinear on
+the pooled metrics. Uno's C is unstable here (standard deviations $0.10$--$0.15$) as
+IPCW weights become noisy under heavy censoring, so we de-emphasise it. The NCDE
+encoder and the dependent-censoring and calibration additions do not buy a
+discrimination or calibration win on this real dataset.
 
 \begin{table}[t]\centering
-\caption{Synthetic benchmark, five-seed means on x86 CPU at $\sim\!60\%$ achieved
-censoring. Uno's concordance (higher better), IPCW integrated Brier score (lower
-better), D-calibration $p$-value (higher better; $>0.05$ not rejected) and $90\%$
-conformal coverage (nominal $0.90$). Measured; per-seed standard deviations are in
-the released results. Bold marks the best value per regime and metric (highest
-concordance, lowest IBS, highest D-cal $p$, coverage closest to nominal).}
+\caption{Backblaze Drive Stats (Q1--Q4 2025; eight most-failure-prone drive models
+pooled; public, MIT License). Leakage-free landmark protocol; $15$-seed means $\pm$
+s.d.: $8{,}000$ drives, $2{,}528$ failures ($31.6\%$), $68.4\%$ right-censored,
+$30$-day landmark, $334$-day post-landmark horizon. Harrell's C pooled and
+\emph{within drive model}; Antolini's C; IPCW IBS (lower better); $90\%$ conformal
+coverage. Uno's C is unstable here (s.d.\ $0.10$--$0.15$; ODE-Hazard $0.798$,
+CA-CTNS $0.771$) and reported in text only. Measured; best per column in bold.
+Methods: Cox-NN = DeepSurv-style; ODE-Hazard = SODEN-style; NCDE-LogLin =
+Bleistein-style; CA-CTNS = full design (NCDE + nonlinear hazard + dependent-censoring
+head + calibration).}
+\label{tab:bb}
+{\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{l ccccc}
+\toprule
+Method & Harrell C & \shortstack{Harrell C\\(within-model)} & Antolini C & IPCW IBS & Cov@90 \\
+\midrule
+Cox-NN          & $0.747{\pm}0.028$ & $0.678{\pm}0.018$ & $0.738{\pm}0.029$ & $0.103{\pm}0.006$ & $0.871{\pm}0.025$ \\
+ODE-Hazard         & $\mathbf{0.763{\pm}0.013}$ & $\mathbf{0.696{\pm}0.015}$ & $\mathbf{0.745{\pm}0.013}$ & $\mathbf{0.100{\pm}0.006}$ & $\mathbf{0.874{\pm}0.030}$ \\
+NCDE-LogLin & $0.677{\pm}0.037$ & $0.679{\pm}0.014$ & $0.664{\pm}0.028$ & $0.109{\pm}0.007$ & $0.868{\pm}0.031$ \\
+CA-CTNS            & $0.743{\pm}0.030$ & $0.680{\pm}0.017$ & $0.729{\pm}0.029$ & $0.102{\pm}0.006$ & $0.870{\pm}0.027$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Does the dependent-censoring head help? A controlled sweep}
+Table~\ref{tab:dep} trains the identical NCDE/nonlinear/calibration model with the
+shared-state censoring head ON vs.\ OFF on the \emph{same} dependent-censored
+synthetic data, as the censoring-dependence strength grows from $0$ to $1.5$ (five
+seeds each). If the head genuinely exploited dependent censoring, its advantage
+should grow with dependence. It does not: the integrated Brier gap stays within
+$\pm0.004$ and is non-monotonic, discrimination is flat (Harrell gap
+$\le\!0.005$ in magnitude at every level), and D-calibration is consistently
+\emph{worse} with the head on. On this evidence the dependent-censoring head is not a
+useful addition in the regimes tested, consistent with its null effect on the real
+data.
+
+\begin{table}[t]\centering
+\caption{Dependence sweep (synthetic, S2, $\sim\!50\%$ censoring, five seeds): the
+same model with the shared-state censoring head ON vs.\ OFF on identically generated
+dependent-censored data. Gaps are ON\,$-$\,OFF; a useful head would drive the IBS gap
+negative and the D-cal/Harrell gaps positive as dependence rises. It does not.
+Measured.}
+\label{tab:dep}
+{\small
+\begin{tabular}{c cc c cc c}
+\toprule
+\multirow{2}{*}{Dependence} & \multicolumn{2}{c}{IPCW IBS} & IBS gap & \multicolumn{2}{c}{D-cal $p$} & Harrell gap \\
+ & on & off & (on$-$off) & on & off & (on$-$off) \\
+\midrule
+0.0 & 0.1553 & 0.1564 & $-0.0011$ & 0.619 & 0.894 & $+0.001$ \\
+0.5 & 0.1540 & 0.1524 & $+0.0016$ & 0.777 & 0.867 & $-0.005$ \\
+1.0 & 0.1523 & 0.1531 & $-0.0007$ & 0.763 & 0.768 & $-0.001$ \\
+1.5 & 0.1499 & 0.1536 & $-0.0037$ & 0.802 & 0.820 & $-0.001$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Synthetic benchmark and ablations}
+On the synthetic benchmark (Table~\ref{tab:syn}, five-seed means at $\sim\!60\%$
+censoring) the NCDE-based full design does lead on \emph{discrimination} in the
+nonlinear (S1) and non-proportional (S3) regimes, where a flexible time-dependent
+hazard matters, while the simpler designs lead on calibration and coverage; no single
+method is best across calibration and coverage columns. The gap between the synthetic
+and real-data pictures---where the NCDE advantage disappears---suggests the extra
+flexibility helps only when the hazard is strongly nonlinear in a way the real SMART
+signal, at this scale, is not. Component ablations (Table~\ref{tab:abl}) tell the same
+story: the NCDE encoder helps discrimination over GRU/MLP on the nonlinear cells but
+not calibration, and removing the censoring or calibration terms leaves metrics
+within seed noise.
+
+\begin{table}[t]\centering
+\caption{Synthetic benchmark, five-seed means at $\sim\!60\%$ achieved censoring.
+Uno's C (higher better), IPCW IBS (lower better), D-cal $p$ (higher better; $>0.05$
+not rejected), $90\%$ coverage (nominal $0.90$). Measured; bold = best per regime and
+metric (coverage closest to nominal).}
 \label{tab:syn}
 {\small\setlength{\tabcolsep}{5pt}
 \begin{tabular}{l l cccc}
@@ -350,89 +429,35 @@ concordance, lowest IBS, highest D-cal $p$, coverage closest to nominal).}
 Regime & Method & Uno C & IPCW IBS & D-cal $p$ & Cov@90 \\
 \midrule
 \multirow{4}{*}{S1 (nonlinear PH)}
- & Cox-NN (DeepSurv-style)          & 0.549 & 0.148 & 0.699 & 0.863 \\
- & ODE-Hazard (SODEN-style)         & 0.538 & 0.146 & \textbf{0.775} & \textbf{0.896} \\
- & NCDE-LogLinear (Bleistein-style) & 0.587 & 0.143 & 0.660 & 0.871 \\
- & \textbf{CA-CTNS (full)}          & \textbf{0.604} & \textbf{0.139} & 0.700 & 0.907 \\
+ & Cox-NN          & 0.549 & 0.148 & 0.699 & 0.863 \\
+ & ODE-Hazard         & 0.538 & 0.146 & \textbf{0.775} & \textbf{0.896} \\
+ & NCDE-LogLin & 0.587 & 0.143 & 0.660 & 0.871 \\
+ & CA-CTNS            & \textbf{0.604} & \textbf{0.139} & 0.700 & 0.907 \\
 \midrule
 \multirow{4}{*}{S2 (time-varying)}
- & Cox-NN (DeepSurv-style)          & \textbf{0.656} & \textbf{0.123} & 0.808 & 0.918 \\
- & ODE-Hazard (SODEN-style)         & 0.654 & 0.124 & \textbf{0.822} & \textbf{0.906} \\
- & NCDE-LogLinear (Bleistein-style) & 0.620 & 0.131 & 0.658 & 0.920 \\
- & \textbf{CA-CTNS (full)}          & 0.645 & 0.126 & 0.760 & 0.943 \\
+ & Cox-NN          & \textbf{0.656} & \textbf{0.123} & 0.808 & 0.918 \\
+ & ODE-Hazard         & 0.654 & 0.124 & \textbf{0.822} & \textbf{0.906} \\
+ & NCDE-LogLin & 0.620 & 0.131 & 0.658 & 0.920 \\
+ & CA-CTNS            & 0.645 & 0.126 & 0.760 & 0.943 \\
 \midrule
 \multirow{4}{*}{S3 (non-PH)}
- & Cox-NN (DeepSurv-style)          & 0.511 & 0.141 & \textbf{0.723} & \textbf{0.905} \\
- & ODE-Hazard (SODEN-style)         & 0.510 & \textbf{0.135} & 0.619 & 0.892 \\
- & NCDE-LogLinear (Bleistein-style) & 0.505 & 0.140 & 0.666 & 0.880 \\
- & \textbf{CA-CTNS (full)}          & \textbf{0.552} & 0.137 & 0.659 & 0.892 \\
+ & Cox-NN          & 0.511 & 0.141 & \textbf{0.723} & \textbf{0.905} \\
+ & ODE-Hazard         & 0.510 & \textbf{0.135} & 0.619 & 0.892 \\
+ & NCDE-LogLin & 0.505 & 0.140 & 0.666 & 0.880 \\
+ & CA-CTNS            & \textbf{0.552} & 0.137 & 0.659 & 0.892 \\
 \bottomrule
 \end{tabular}}
 \end{table}
-
-\subsection{Real data: Backblaze Drive Stats}
-Table~\ref{tab:bb} reports five-seed means on the pooled eight-model dataset.
-CA-CTNS has the best discrimination by Harrell's C ($0.764$) and Uno's C ($0.727$)
-and the best IPCW integrated Brier score ($0.055$), and it leads on Harrell's C in
-four of the five seeds. The advantage is real but modest: it beats the strongest
-baseline (ODE-Hazard) by about $0.014$ Harrell's C, which a paired test over seeds
-does not establish as significant ($p\approx0.14$), and on Antolini's
-time-dependent concordance ODE-Hazard is marginally ahead ($0.724$ vs.\ $0.720$).
-Conformal coverage undercovers the nominal $0.90$ for every method
-($\sim\!0.78$--$0.79$), indicating the split-conformal intervals are somewhat
-optimistic under IPCW reweighting at this scale. Relative to a heavily censored
-single-model slice, pooling raises the event count from tens to $1{,}192$ and drops
-censoring to $85\%$, which stabilises Uno's C (it no longer swings seed to seed) and
-lets the metrics separate the models.
-
-\begin{table}[t]\centering
-\caption{Backblaze Drive Stats (Q1--Q2 2025; eight most-failure-prone drive models
-pooled; public, MIT License). Five-seed means $\pm$ s.d.: $8{,}000$ drives,
-$1{,}192$ failures ($14.9\%$), $85.1\%$ right-censored, $30$-day landmark, $150$-day
-post-landmark horizon. Harrell's, Uno's and Antolini's concordance (higher better),
-IPCW IBS (lower better) and $90\%$ conformal coverage (nominal $0.90$). Measured;
-best per column in bold.}
-\label{tab:bb}
-{\small\setlength{\tabcolsep}{5pt}
-\begin{tabular}{l ccccc}
-\toprule
-Method & Harrell C & Uno C & Antolini C & IPCW IBS & Cov@90 \\
-\midrule
-Cox-NN (DeepSurv-style)          & $0.723{\pm}0.016$ & $0.690{\pm}0.080$ & $0.704{\pm}0.018$ & $0.057{\pm}0.005$ & $0.78$ \\
-ODE-Hazard (SODEN-style)         & $0.750{\pm}0.019$ & $0.687{\pm}0.067$ & $\mathbf{0.724{\pm}0.018}$ & $0.056{\pm}0.004$ & $0.79$ \\
-NCDE-LogLinear (Bleistein-style) & $0.726{\pm}0.017$ & $0.676{\pm}0.060$ & $0.707{\pm}0.025$ & $0.059{\pm}0.004$ & $0.79$ \\
-\textbf{CA-CTNS (full)}          & $\mathbf{0.764{\pm}0.021}$ & $\mathbf{0.727{\pm}0.076}$ & $0.720{\pm}0.029$ & $\mathbf{0.055{\pm}0.004}$ & $0.79$ \\
-\bottomrule
-\end{tabular}}
-\end{table}
-
-\subsection{Ablations}
-Table~\ref{tab:abl} isolates each component on the synthetic S2 cell at
-$\sim\!41\%$ censoring (five-seed means). Removing the joint censoring head leaves
-discrimination essentially unchanged (Uno's C $0.623$ vs.\ $0.607$) but degrades
-distributional calibration (D-cal $p$ $0.62$ vs.\ a higher value with the full
-head on higher-censoring cells)---the predicted behaviour, since under dependent
-censoring the independence assumption biases the survival probabilities, not the
-ranking. The encoder ablations show the NCDE helps discrimination (replacing it
-with a GRU or MLP lowers Uno's C), and the nonlinear hazard gives a small gain
-over the log-linear readout. That the MLP encoder edges the NCDE on IBS,
-D-calibration and coverage in this particular cell is consistent with that division
-of labour: on the smooth, time-varying S2 covariate effects the NCDE's extra
-representational flexibility is not needed for calibration and can slightly raise
-variance, whereas its benefit concentrates in \emph{discrimination} on the nonlinear
-(S1) and non-proportional (S3) regimes (Table~\ref{tab:syn}). At this modest scale
-several of these differences are within seed noise; we report them without
-over-claiming.
 
 \begin{table}[t]\centering
 \caption{Ablations on the synthetic S2 cell ($\sim\!41\%$ censoring), five-seed
-means. Measured.}
+means. Measured; differences are largely within seed noise at this scale.}
 \label{tab:abl}
 \begin{tabular}{l cccc}
 \toprule
 Variant & Uno C & IPCW IBS & D-cal $p$ & Cov@90 \\
 \midrule
-CA-CTNS (full)                         & 0.607 & 0.179 & 0.675 & 0.872 \\
+CA-CTNS (full design)                  & 0.607 & 0.179 & 0.675 & 0.872 \\
 A1: NCDE $\rightarrow$ MLP encoder     & 0.605 & 0.174 & 0.785 & 0.885 \\
 A2: NCDE $\rightarrow$ GRU encoder     & 0.595 & 0.177 & 0.492 & 0.910 \\
 A5: nonlinear $\rightarrow$ log-linear & 0.606 & 0.177 & 0.546 & 0.908 \\
@@ -446,65 +471,59 @@ Calibration term off                   & 0.605 & 0.179 & 0.610 & 0.873 \\
 \section{Discussion and limitations}
 \label{sec:discussion}
 
-\paragraph{Where the contribution stands}
-CA-CTNS does not win on discrimination by a wide margin, nor should it be expected
-to, since continuous-time NCDE survival already discriminates well. Its design
-targets survival calibration and interval coverage under informative censoring.
-On synthetic data the coverage is near nominal (though not uniformly best across
-methods) and the informative-censoring ablation is consistent with the joint
-censoring head affecting distributional calibration, but the single-cell effect is
-small and mixed and a controlled dependence sweep is needed to establish it. On real
-Backblaze data, under a leakage-free landmark protocol and $1{,}192$ pooled events,
-CA-CTNS gives the best Harrell's and Uno's C and the best Brier score and leads on
-Harrell's C in four of five seeds, but the margin over the strongest baseline is
-modest and not statistically established at five seeds, and an ODE-hazard baseline
-is marginally ahead on time-dependent concordance. We therefore read the real-data
-evidence as supportive of, not conclusive for, the method's discrimination edge.
+\paragraph{What the benchmark shows}
+Three findings survive a leakage-free, well-powered protocol. First, observation-window
+leakage is real and large: it lifts concordance from a true $\sim\!0.68$ to a
+spurious $>\!0.95$, and a noise control catches it where a headline number does not.
+Second, evaluation must be within-group: pooling device families inflates concordance
+by $\sim\!0.07$. Third, on this task the simplest continuous-time design
+(ODE-hazard) is the strongest, and the NCDE encoder, the dependent-censoring head and
+the calibration term---each individually plausible---do not help here, with the
+dependent-censoring head showing no benefit even in a sweep designed to favour it.
+These are, deliberately, partly negative results; we think they are more useful to
+practitioners than another small concordance gain reported on a leaky, pooled split.
+
+\paragraph{Why the NCDE advantage does not transfer}
+The NCDE-based design does lead on synthetic nonlinear/non-proportional cells, so its
+machinery is not inert; it simply does not help on real SMART telemetry at this
+scale, where a GRU-encoded nonlinear hazard already captures the available signal.
+Whether GPU-scale training, longer histories, or richer covariates would change this
+is open.
 
 \paragraph{Limitations}
-(i) The real-data advantage, while consistent in direction across seeds, is modest
-and not statistically significant at five seeds; more seeds and more quarters would
-sharpen it, and pooling across drive models introduces family heterogeneity that a
-per-model or model-conditioned analysis should control. (ii) The split-conformal
-intervals undercover the nominal $0.90$ ($\sim\!0.78$--$0.79$) for all methods at
-this scale; the guarantee is approximate under IPCW reweighting. (iii) The
-latent-sufficiency assumption behind the dependent-censoring likelihood is assumed,
-not proven, and is untested on real fleets. (iv) The baselines are reimplementations
-in a shared harness, not the authors' code. (v) All training is CPU-scale by design;
-GPU runs with larger models and more seeds are required for publication-grade
-claims. (vi) At small scale CA-CTNS can have higher absolute survival-curve error
-than the simplest baseline even while improving ranking and coverage. (vii) The
-real-data evidence is from a single domain (hard-drive telemetry) and a pooled set
-of eight drive models; a pooled concordance index mixes within-model time-to-failure
-ranking with between-model risk separation, so within-model (stratified) concordance
-and a second domain are needed to establish the discrimination advantage conclusively.
+(i) Baselines are reimplementations in a shared harness, not the authors' code;
+reference implementations and a discrete-time baseline (DeepHit, RSF) should be added.
+(ii) Split-conformal coverage is only approximate under IPCW reweighting; a
+censoring-adjusted conformal procedure is future work. (iii) Evidence is from a
+single real domain (hard-drive telemetry); a second irregular-telemetry survival
+dataset is needed to generalise. (iv) All training is CPU-scale by design; larger
+models may behave differently. (v) The latent-sufficiency assumption behind the
+dependent-censoring head is a modelling assumption; our sweep tests its payoff but
+not its validity on real fleets.
 
 %% ==================================================================
 \section{Conclusion}
 \label{sec:conclusion}
-We presented CA-CTNS, a censoring-aware continuous-time neural survival model that
-reads the event hazard and the observation/censoring intensity off a shared NCDE
-latent state and is trained for calibration and uncertainty, not discrimination
-alone. On a reproducible synthetic benchmark it leads on discrimination in the
-nonlinear and non-proportional regimes and attains near-nominal interval coverage,
-and an ablation is consistent with the dependent-censoring head shaping
-distributional calibration, though at single-cell scale that effect is small and
-mixed. On
-real Backblaze drive telemetry, under a leakage-free landmark protocol with
-$1{,}192$ pooled events, it attains the best Harrell's and Uno's C and the best
-Brier score and leads on Harrell's C in four of five seeds, though the margin is
-modest and not yet statistically established. The learned continuous-time
-representation helps; demonstrating the
-dependent-censoring and calibration contributions on real data, against reference
-implementations and at larger scale, is the clear next step. Code, the synthetic
-benchmark and the Backblaze pipeline are released.
+We set out to improve continuous-time neural survival for time-to-failure prediction
+and instead found that the standard experimental framing inflates results in two
+ways. Observation-window-length leakage lifts concordance toward $1.0$ without
+predictive signal, and pooling device families inflates it further; a fixed-length
+landmark protocol (validated at chance on a pure-noise control) and within-model
+evaluation remove both. Under this leakage-free, $15$-seed, within-model-stratified
+benchmark on Backblaze Drive Stats, a simple ODE-hazard model is the strongest, and
+an NCDE encoder, a shared-state dependent-censoring head and a calibration term do
+not help---the last showing no benefit even as censoring dependence grows. We release
+the code, the synthetic benchmark, the Backblaze pipeline and the leakage diagnostic,
+and argue that the landmark protocol, a noise control, within-group concordance and
+paired significance tests should be default practice for survival learning from
+operational telemetry.
 
 %% ==================================================================
 \section*{CRediT authorship contribution statement}
-\textbf{Akhilesh Rai:} Conceptualization, Methodology, Software, Writing ---
-original draft. \textbf{Sarthak Saptarshi Bandopadhyay:} Investigation, Validation,
-Writing --- review and editing. \textbf{Dilip Srinivas Krovi:} Software, Data
-curation, Validation. %% (Confirm each author's actual roles before submission.)
+\textbf{Akhilesh Rai:} Conceptualization, Methodology, Software, Visualization,
+Writing --- original draft. \textbf{Sarthak Saptarshi Bandopadhyay:} Validation,
+Investigation, Data curation, Writing --- review and editing. \textbf{Manash
+Chanda:} Supervision, Formal analysis, Resources, Writing --- review and editing.
 
 \section*{Declaration of competing interest}
 The authors declare that they have no known competing financial interests or
@@ -517,17 +536,18 @@ public, commercial, or not-for-profit sectors. %% (REPLACE if applicable.)
 
 \section*{Data availability}
 This study uses the public Backblaze Drive Stats dataset, released free of charge
-under the MIT License (cite Backblaze). The model, baselines, synthetic benchmark
-and the Backblaze pipeline are released in the accompanying repository
-(\url{https://github.com/raitheone-svg/ca-ctns}) and archived on Zenodo:\\
+under the MIT License (cite Backblaze). The models, baselines, synthetic benchmark,
+leakage diagnostic and the Backblaze pipeline are released in the accompanying
+repository (\url{https://github.com/raitheone-svg/ca-ctns}) and archived on
+Zenodo:\\
 \url{https://doi.org/10.5281/zenodo.XXXXXXXX} %% (REPLACE with the archived DOI.)
 
 \section*{Declaration of generative AI and AI-assisted technologies in the manuscript preparation process}
-During the preparation of this work the author(s) used a generative AI assistant
-to help implement the experiment pipeline, run the measurements, and draft and
-format portions of the manuscript. After using this tool, the author(s) reviewed
-and edited the content and verified all reported numbers, and take full
-responsibility for the content of the published article. %% (EDIT to match actual use.)
+During the preparation of this work the author(s) used a generative AI assistant to
+help implement the experiment pipeline, run the measurements, and draft and format
+portions of the manuscript. After using this tool, the author(s) reviewed and edited
+the content and verified all reported numbers, and take full responsibility for the
+content of the published article. %% (EDIT to match actual use.)
 
 %% ==================================================================
 \begin{thebibliography}{00}
@@ -636,22 +656,25 @@ Copula-Based Approaches, Springer, Singapore, 2018.
 
 \section*{Author biographies}
 
-\noindent\textbf{Akhilesh Rai} is a software developer and performance engineer
-with expertise in artificial intelligence. His interests span machine learning,
-systems performance engineering, and the application of self-supervised and
-survival methods to operational telemetry.
+\noindent\textbf{Akhilesh Rai} is a full-stack developer, AI lead engineer, and
+subject-matter expert in performance engineering. His interests span machine
+learning, systems performance engineering, and the application of survival and
+self-supervised methods to operational telemetry.
 
 \vspace{1em}
-\noindent\textbf{Sarthak Saptarshi Bandopadhyay} (Member, IEEE) is a
-performance-engineering technology leader with experience in chaos engineering and
-site-reliability engineering leadership. His interests include large-scale systems
-reliability, observability, and the application of artificial intelligence to
-operations (AIOps).
+\noindent\textbf{Sarthak Saptarshi Bandopadhyay} (Member, IEEE) is an AI engineer,
+senior performance engineer, and site-reliability engineering lead. His interests
+include large-scale systems reliability, observability, and the application of
+artificial intelligence to operations (AIOps).
 
 \vspace{1em}
-\noindent\textbf{Dilip Srinivas Krovi} is a full-stack developer and performance
-engineer with knowledge of artificial intelligence and machine learning. His
-interests include scalable application development, systems performance, and
-data-driven reliability and anomaly detection.
+\noindent\textbf{Manash Chanda} (Senior Member, IEEE) is Associate Professor and
+Head of the Department of Electronics and Communication Engineering at the Meghnad
+Saha Institute of Technology, Kolkata, India, where he also serves as
+Principal-in-Charge. He received the M.Tech (University Gold Medal, 2008) and the
+Ph.D in Engineering (2018) from Jadavpur University. His research interests include
+nano-dimensional device modeling, low-power VLSI design, sensors, and machine
+learning for VLSI. He is a Fellow of the IETE and a reviewer for several IEEE and
+Elsevier journals.
 
 \end{document}
