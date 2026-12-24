@@ -139,6 +139,36 @@ def survival_recovery_rmse(S_pred, S_true, t):
     return float(np.sqrt(ise.mean()))
 
 
+def stratified_concordance(S, t, y, delta, groups, min_events=5):
+    """Within-group (e.g. per drive model) concordance, macro-averaged across groups.
+
+    Pooled concordance over heterogeneous groups rewards separating low- from
+    high-risk GROUPS as much as ranking within a group. This computes Harrell's,
+    Uno's and Antolini's C inside each group with at least ``min_events`` events and
+    reports the macro-mean, isolating genuine within-group time-to-failure ranking.
+    """
+    groups = np.asarray(groups)
+    r = risk_score(S)
+    per = {}
+    for g in np.unique(groups):
+        mask = groups == g
+        if int(delta[mask].sum()) < min_events:
+            continue
+        per[str(g)] = {
+            "n": int(mask.sum()), "events": int(delta[mask].sum()),
+            "harrell_c": harrell_c(r[mask], y[mask], delta[mask]),
+            "uno_c": uno_c(r[mask], y[mask], delta[mask], t),
+            "antolini_c": antolini_c(S[mask], t, y[mask], delta[mask]),
+        }
+    out = {"per_model": per}
+    if per:
+        for key in ("harrell_c", "uno_c", "antolini_c"):
+            vals = [v[key] for v in per.values() if not np.isnan(v[key])]
+            out["macro_" + key] = float(np.mean(vals)) if vals else float("nan")
+        out["n_groups"] = len(per)
+    return out
+
+
 def evaluate(S, t, y, delta, S_true=None):
     r = risk_score(S)
     out = {

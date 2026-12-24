@@ -66,7 +66,7 @@ def _records_for_model(gm, smart_cols, L, grid, W, win_days, Hn):
 
 
 def load_backblaze(data_dir, models, smart_cols, max_drives=8000, L=25, seed=0,
-                   landmark_days=30):
+                   landmark_days=30, model_covariate=False):
     try:
         import pandas as pd
     except ImportError:
@@ -137,12 +137,21 @@ def load_backblaze(data_dir, models, smart_cols, max_drives=8000, L=25, seed=0,
     extra = np.concatenate([np.broadcast_to(grid[:, None], (N, Lg, 1)),
                             np.zeros((N, Lg, 1)), np.ones((N, Lg, 1))], axis=2)
     control = np.concatenate([res, extra], axis=2).astype(np.float32)
+    if model_covariate and len(sel) > 1:          # model-conditioned ablation
+        midx = {m: i for i, m in enumerate(sel)}
+        oh = np.zeros((N, len(sel)), np.float32)
+        for i, m in enumerate(mdl):
+            oh[i, midx[m]] = 1.0
+        oh = np.broadcast_to(oh[:, None, :], (N, Lg, len(sel)))
+        control = np.concatenate([control, oh], axis=2).astype(np.float32)
+        print(f"  model-conditioned: appended {len(sel)} one-hot channels")
     deltas = np.asarray(deltas, np.float32)
     from collections import Counter
     ev_by_model = Counter(mdl[i] for i in range(N) if deltas[i] == 1)
     out = dict(control=control, telem=res.astype(np.float32), t=grid.astype(np.float32),
                obs_idx=np.asarray(obs_idx, np.int64), y=np.asarray(ys, np.float32),
-               delta=deltas, S_true=None, achieved_censoring=float(1 - deltas.mean()),
+               delta=deltas, model_id=np.asarray(mdl), S_true=None,
+               achieved_censoring=float(1 - deltas.mean()),
                horizon_days=Hn, landmark_days=W, models=sel,
                events_by_model={k: int(v) for k, v in ev_by_model.items()})
     print(f"Loaded {N} drives from {len(sel)} model(s) (landmark {W} d, future horizon {Hn} d): "
@@ -158,7 +167,7 @@ def main():
     from ca_ctns.synthetic import train_val_test_split
     from ca_ctns.models import CA_CTNS
     from ca_ctns.train import train_model, predict_survival
-    from ca_ctns.metrics import evaluate
+    from ca_ctns.metrics import evaluate, stratified_concordance
     from ca_ctns.conformal import conformal_lower_bound
     from ca_ctns.config import MODEL_ZOO
 
@@ -172,6 +181,8 @@ def main():
     ap.add_argument("--epochs", type=int, default=120)
     ap.add_argument("--L", type=int, default=25)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--model_covariate", action="store_true",
+                    help="append a one-hot drive-model channel (model-conditioned ablation)")
     ap.add_argument("--out", default="results_backblaze")
     args = ap.parse_args()
 
@@ -191,7 +202,7 @@ def main():
                       .index[:args.pool_topk])
 
     data = load_backblaze(args.data_dir, models, DEFAULT_SMART, args.max_drives,
-                          args.L, args.seed, args.landmark_days)
+                          args.L, args.seed, args.landmark_days, args.model_covariate)
     if int(data["delta"].sum()) < 2:
         sys.exit("Fewer than 2 post-landmark events; cannot evaluate. Add models or lower --landmark_days.")
     splits = train_val_test_split(data, seed=args.seed)
@@ -200,7 +211,8 @@ def main():
                         "events_by_model": data["events_by_model"],
                         "censoring": data["achieved_censoring"],
                         "landmark_days": data["landmark_days"],
-                        "future_horizon_days": data["horizon_days"]},
+                        "future_horizon_days": data["horizon_days"],
+                        "model_covariate": bool(args.model_covariate)},
                "results": {}}
     for name, spec in MODEL_ZOO.items():
         model = CA_CTNS(in_ch=data["control"].shape[2], hidden=32, encoder=spec["encoder"],
@@ -211,9 +223,19 @@ def main():
         m = evaluate(S, data["t"], splits["test"]["y"], splits["test"]["delta"])
         Sv = predict_survival(model, splits["val"], data["t"])
         m["cov@90"] = conformal_lower_bound(Sv, splits["val"], S, splits["test"], data["t"], alpha=0.1)["coverage"]
+        if "model_id" in splits["test"]:
+            strat = stratified_concordance(S, data["t"], splits["test"]["y"],
+                                           splits["test"]["delta"], splits["test"]["model_id"])
+            m["strat_macro_harrell"] = strat.get("macro_harrell_c", float("nan"))
+            m["strat_macro_uno"] = strat.get("macro_uno_c", float("nan"))
+            m["strat_macro_antolini"] = strat.get("macro_antolini_c", float("nan"))
+            m["strat_n_groups"] = strat.get("n_groups", 0)
+            m["strat_per_model"] = strat["per_model"]
         results["results"][name] = m
-        print(f"{name:34s} Uno-C={m['uno_c']:.3f} Harrell-C={m['harrell_c']:.3f} "
-              f"Antolini-C={m['antolini_c']:.3f} IBS={m['ibs']:.4f} cov@90={m['cov@90']}")
+        sh = m.get("strat_macro_harrell", float("nan"))
+        print(f"{name:34s} Harrell-C={m['harrell_c']:.3f} (within-model {sh:.3f}) "
+              f"Uno-C={m['uno_c']:.3f} Antolini-C={m['antolini_c']:.3f} "
+              f"IBS={m['ibs']:.4f} cov@90={m['cov@90']}")
 
     os.makedirs(args.out, exist_ok=True)
     json.dump(results, open(os.path.join(args.out, "metrics.json"), "w"), indent=2)
