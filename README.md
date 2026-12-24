@@ -34,7 +34,7 @@ results/, results_abl/    committed SYNTHETIC results from an earlier reduced-sc
    ```
 4. **Real data (Backblaze Drive Stats — public, MIT License, cite Backblaze):**
    ```bash
-   bash scripts/get_backblaze.sh Q1 2025            # ~several GB -> data/backblaze/*.csv
+   bash scripts/get_backblaze.sh Q1 2025 ST16000NM001G   # filters to one model -> tens of MB
    python scripts/run_real_backblaze.py --data_dir data/backblaze --model ST16000NM001G
    ```
    If the model name isn't present, the script prints the most common models in
