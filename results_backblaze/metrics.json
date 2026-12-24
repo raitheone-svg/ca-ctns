@@ -1,0 +1,47 @@
+{
+  "meta": {
+    "dataset": "Backblaze",
+    "model": "ST16000NM001G",
+    "n_drives": 3998,
+    "events": 5,
+    "censoring": 0.9987493746873437
+  },
+  "results": {
+    "Cox-NN (DeepSurv-style)": {
+      "harrell_c": NaN,
+      "uno_c": NaN,
+      "antolini_c": NaN,
+      "ibs": 2.0799332864260583e-07,
+      "dcal_stat": 0.004203679490519621,
+      "dcal_p": 0.9999999999999829,
+      "cov@90": NaN
+    },
+    "ODE-Hazard (SODEN-style)": {
+      "harrell_c": NaN,
+      "uno_c": NaN,
+      "antolini_c": NaN,
+      "ibs": 3.3904980926432246e-08,
+      "dcal_stat": 0.000776504314070148,
+      "dcal_p": 1.0,
+      "cov@90": NaN
+    },
+    "NCDE-LogLinear (Bleistein-style)": {
+      "harrell_c": NaN,
+      "uno_c": NaN,
+      "antolini_c": NaN,
+      "ibs": 6.421298840108794e-08,
+      "dcal_stat": 0.0009257821876796831,
+      "dcal_p": 1.0,
+      "cov@90": NaN
+    },
+    "CA-CTNS (full)": {
+      "harrell_c": NaN,
+      "uno_c": NaN,
+      "antolini_c": NaN,
+      "ibs": 3.254806539509006e-09,
+      "dcal_stat": 0.000968187933356878,
+      "dcal_p": 1.0,
+      "cov@90": NaN
+    }
+  }
+}
