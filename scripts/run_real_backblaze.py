@@ -4,17 +4,22 @@
 Backblaze Drive Stats is public and free under the MIT License (cite Backblaze):
   https://www.backblaze.com/cloud-storage/resources/hard-drive-test-data
 
-Get the data first (one quarter, several GB of daily CSVs):
+Get the data first (one or more quarters of daily CSVs):
   bash scripts/get_backblaze.sh Q1 2025      # -> data/backblaze/*.csv
+  bash scripts/get_backblaze.sh Q2 2025      # add more quarters for more failures
 Then run:
   python scripts/run_real_backblaze.py --data_dir data/backblaze --model ST16000NM001G
 
-Each daily CSV has: date, serial_number, model, capacity_bytes, failure, and
-~130 raw/normalized SMART columns. We build one right-censored survival
-trajectory per drive: covariates = selected SMART raw series over the drive's
-observed days, event = failure==1, right-censored = drive still present at the
-last date (or leaving the fleet) without a failure flag. No results are
-fabricated: without the data the script tells you how to get it and exits.
+Survival construction (right-censored):
+  * time origin per drive = its first observed day in the window; horizon H =
+    the longest observation span (days) in the cohort.
+  * EVENT (delta=1): the drive has a failure==1 row; T = elapsed days to that row.
+  * CENSORED (delta=0): no failure; C = elapsed days to its last observation.
+  * y = T/H or C/H in (0,1]; covariates = selected SMART raw series interpolated
+    onto a shared grid up to the observed time.
+Failures are RARE, so we keep ALL failed drives and subsample only censored
+drives — otherwise random sampling discards the events and metrics are undefined.
+No results are fabricated.
 """
 from __future__ import annotations
 import argparse, glob, json, os, sys
@@ -27,85 +32,89 @@ DEFAULT_SMART = ["smart_5_raw", "smart_187_raw", "smart_188_raw",
 
 
 def _find_csvs(data_dir):
-    files = sorted(set(glob.glob(os.path.join(data_dir, "*.csv")) +
-                       glob.glob(os.path.join(data_dir, "**", "*.csv"), recursive=True)))
-    return files
+    return sorted(set(glob.glob(os.path.join(data_dir, "*.csv")) +
+                      glob.glob(os.path.join(data_dir, "**", "*.csv"), recursive=True)))
 
 
-def load_backblaze(data_dir, model, smart_cols, max_drives=4000, L=25):
+def load_backblaze(data_dir, model, smart_cols, max_drives=6000, L=25, seed=0):
     try:
         import pandas as pd
     except ImportError:
         sys.exit("pandas is required: pip install pandas")
     files = _find_csvs(data_dir)
     if not files:
-        sys.exit(f"No CSVs found under {data_dir}. Run: bash scripts/get_backblaze.sh Q1 2025")
+        sys.exit(f"No CSVs under {data_dir}. Run: bash scripts/get_backblaze.sh Q1 2025")
 
-    keep_cols = ["date", "serial_number", "model", "failure"] + smart_cols
+    keep = ["date", "serial_number", "model", "failure"] + smart_cols
     frames, model_counts = [], {}
     for f in files:
         try:
-            df = pd.read_csv(f, usecols=lambda c: c in keep_cols)
+            df = pd.read_csv(f, usecols=lambda c: c in keep)
         except Exception:
-            df = pd.read_csv(f)
-            df = df[[c for c in keep_cols if c in df.columns]]
+            df = pd.read_csv(f); df = df[[c for c in keep if c in df.columns]]
         if "model" in df.columns:
             for m, c in df["model"].value_counts().items():
                 model_counts[m] = model_counts.get(m, 0) + int(c)
         frames.append(df[df["model"] == model])
-
     data = pd.concat(frames, ignore_index=True) if frames else None
     if data is None or len(data) == 0:
         top = sorted(model_counts.items(), key=lambda kv: -kv[1])[:15]
-        msg = "\n".join(f"  {m:20s} {c:>10,d} rows" for m, c in top)
-        sys.exit(f"No rows for model '{model}'. Most common models in this data:\n{msg}\n"
-                 f"Re-run with --model <one of the above>.")
+        sys.exit("No rows for model '%s'. Most common models here:\n%s\nRe-run with --model <one>." %
+                 (model, "\n".join(f"  {m:20s} {c:>10,d} rows" for m, c in top)))
 
     data["date"] = pd.to_datetime(data["date"])
-    data = data.sort_values(["serial_number", "date"])
+    min_date = data["date"].min()
+    data["didx"] = (data["date"] - min_date).dt.days
+    data = data.sort_values(["serial_number", "didx"])
 
-    serials = data["serial_number"].unique()
-    rng = np.random.default_rng(0)
-    if len(serials) > max_drives:
-        serials = rng.choice(serials, size=max_drives, replace=False)
+    # split serials into failed (keep all) and censored (subsample)
+    fail_flag = data.groupby("serial_number")["failure"].max()
+    failed = fail_flag[fail_flag == 1].index.to_numpy()
+    censored = fail_flag[fail_flag == 0].index.to_numpy()
+    rng = np.random.default_rng(seed)
+    n_ctrl = max(0, max_drives - len(failed))
+    if len(censored) > n_ctrl:
+        censored = rng.choice(censored, size=n_ctrl, replace=False)
+    keep_serials = set(failed.tolist()) | set(censored.tolist())
+    data = data[data["serial_number"].isin(keep_serials)]
 
+    H = max(int(data["didx"].max()), 1)                      # window span in days
     grid = np.linspace(0.0, 1.0, L)
-    controls, telems, obs_idx, ys, deltas = [], [], [], [], []
-    by_serial = dict(tuple(data.groupby("serial_number")))
-
-    for s in serials:
-        g = by_serial[s]
-        days = (g["date"] - g["date"].min()).dt.days.values.astype(float)
-        if len(days) < 3:
+    target_days = grid * H
+    controls, obs_idx, ys, deltas = [], [], [], []
+    for s, g in data.groupby("serial_number"):
+        didx = g["didx"].to_numpy()
+        elapsed = (didx - didx.min()).astype(float)
+        if len(elapsed) < 3 or elapsed.max() < 1:
             continue
-        span = max(days.max(), 1.0)
-        tnorm = days / span
-        feat = g[smart_cols].fillna(0.0).values.astype(float)
-        res = np.stack([np.interp(grid, tnorm, feat[:, j]) for j in range(feat.shape[1])], axis=1)
-        res = (res - res.mean(0)) / (res.std(0) + 1e-6)
-        failed = int(g["failure"].max()) == 1
-        y = 1.0 if not failed else min(1.0, (days.max() + 1) / span)
-        oi = int(np.clip(np.searchsorted(grid, y), 0, L - 1))
-        ctrl = np.concatenate([res, grid[:, None], np.zeros((L, 1)), np.ones((L, 1))], axis=1)
-        controls.append(ctrl); telems.append(res)
-        obs_idx.append(oi); ys.append(y); deltas.append(1.0 if failed else 0.0)
+        feat = g[smart_cols].fillna(0.0).to_numpy(dtype=float)
+        failv = g["failure"].to_numpy()
+        is_event = bool((failv == 1).any())
+        T = float(elapsed[int(np.argmax(failv == 1))]) if is_event else float(elapsed.max())
+        y = min(1.0, max(T, 0.0) / H)
+        res = np.stack([np.interp(target_days, elapsed, feat[:, j]) for j in range(feat.shape[1])], axis=1)
+        controls.append(res)
+        obs_idx.append(int(np.clip(np.searchsorted(grid, y), 0, L - 1)))
+        ys.append(y); deltas.append(1.0 if is_event else 0.0)
 
-    out = dict(
-        control=np.asarray(controls, np.float32),
-        telem=np.asarray(telems, np.float32),
-        t=grid.astype(np.float32),
-        obs_idx=np.asarray(obs_idx, np.int64),
-        y=np.asarray(ys, np.float32),
-        delta=np.asarray(deltas, np.float32),
-        S_true=None,
-        achieved_censoring=float(1.0 - np.mean(deltas)),
-    )
-    print(f"Loaded {len(ys)} drives for {model}: "
-          f"events={int(np.sum(deltas))} ({100*np.mean(deltas):.1f}%), "
-          f"censoring={out['achieved_censoring']:.3f}")
-    if int(np.sum(deltas)) < 10:
-        print("WARNING: very few failures in this subset; metrics will be noisy. "
-              "Use a larger --max_drives, more days, or a higher-failure model.")
+    res = np.asarray(controls, np.float64)                   # [N,L,C] raw SMART
+    mu, sd = res.reshape(-1, res.shape[2]).mean(0), res.reshape(-1, res.shape[2]).std(0) + 1e-6
+    res = (res - mu) / sd
+    N, Lg, C = res.shape
+    time_ch = np.broadcast_to(grid[:, None], (N, Lg, 1))
+    extra = np.concatenate([time_ch, np.zeros((N, Lg, 1)), np.ones((N, Lg, 1))], axis=2)
+    control = np.concatenate([res, extra], axis=2).astype(np.float32)
+
+    deltas = np.asarray(deltas, np.float32)
+    out = dict(control=control, telem=res.astype(np.float32), t=grid.astype(np.float32),
+               obs_idx=np.asarray(obs_idx, np.int64), y=np.asarray(ys, np.float32),
+               delta=deltas, S_true=None, achieved_censoring=float(1 - deltas.mean()),
+               horizon_days=H)
+    print(f"Loaded {N} drives for {model} (horizon {H} d): events={int(deltas.sum())} "
+          f"({100*deltas.mean():.2f}%), censoring={out['achieved_censoring']:.3f}")
+    if int(deltas.sum()) < 25:
+        print("WARNING: few events — metrics will be noisy or undefined. Download more "
+              "quarters into data/backblaze/ (e.g. bash scripts/get_backblaze.sh Q2 2025).")
     return out
 
 
@@ -119,40 +128,37 @@ def main():
 
     ap = argparse.ArgumentParser()
     ap.add_argument("--data_dir", default="data/backblaze")
-    ap.add_argument("--model", default="ST16000NM001G",
-                    help="drive model to analyze; if absent the script lists available models")
-    ap.add_argument("--max_drives", type=int, default=4000)
+    ap.add_argument("--model", default="ST16000NM001G")
+    ap.add_argument("--max_drives", type=int, default=6000)
     ap.add_argument("--epochs", type=int, default=120)
     ap.add_argument("--L", type=int, default=25)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default="results_backblaze")
     args = ap.parse_args()
 
-    data = load_backblaze(args.data_dir, args.model, DEFAULT_SMART, args.max_drives, args.L)
+    data = load_backblaze(args.data_dir, args.model, DEFAULT_SMART, args.max_drives, args.L, args.seed)
+    if int(data["delta"].sum()) < 2:
+        sys.exit("Fewer than 2 events after loading; cannot evaluate. Add more quarters of data.")
     splits = train_val_test_split(data, seed=args.seed)
     results = {"meta": {"dataset": "Backblaze", "model": args.model,
-                        "n_drives": int(len(data["y"])),
-                        "events": int(data["delta"].sum()),
-                        "censoring": data["achieved_censoring"]},
+                        "n_drives": int(len(data["y"])), "events": int(data["delta"].sum()),
+                        "censoring": data["achieved_censoring"], "horizon_days": data["horizon_days"]},
                "results": {}}
     for name, spec in MODEL_ZOO.items():
-        model = CA_CTNS(in_ch=data["control"].shape[2], hidden=32,
-                        encoder=spec["encoder"], hazard=spec["hazard"],
-                        informative=spec["informative"])
+        model = CA_CTNS(in_ch=data["control"].shape[2], hidden=32, encoder=spec["encoder"],
+                        hazard=spec["hazard"], informative=spec["informative"])
         model, _ = train_model(model, splits, data["t"], epochs=args.epochs,
                                cal_w=spec["cal_w"], seed=args.seed)
         S = predict_survival(model, splits["test"], data["t"])
         m = evaluate(S, data["t"], splits["test"]["y"], splits["test"]["delta"])
         Sv = predict_survival(model, splits["val"], data["t"])
-        conf = conformal_lower_bound(Sv, splits["val"], S, splits["test"], data["t"], alpha=0.1)
-        m["cov@90"] = conf["coverage"]
+        m["cov@90"] = conformal_lower_bound(Sv, splits["val"], S, splits["test"], data["t"], alpha=0.1)["coverage"]
         results["results"][name] = m
-        print(f"{name:34s} Uno-C={m['uno_c']:.3f} IBS={m['ibs']:.3f} "
-              f"D-cal p={m['dcal_p']:.3f} cov@90={conf['coverage']:.3f}")
+        print(f"{name:34s} Uno-C={m['uno_c']:.3f} IBS={m['ibs']:.4f} "
+              f"D-cal p={m['dcal_p']:.3f} cov@90={m['cov@90']}")
 
     os.makedirs(args.out, exist_ok=True)
-    with open(os.path.join(args.out, "metrics.json"), "w") as f:
-        json.dump(results, f, indent=2)
+    json.dump(results, open(os.path.join(args.out, "metrics.json"), "w"), indent=2)
     print(f"\nWrote {args.out}/metrics.json")
 
 
