@@ -360,7 +360,14 @@ flag and raw SMART attributes. We use four quarters (Q1--Q4 2025) and pool the e
 drive models with the most failures, building one trajectory per drive from six SMART
 raw series (reallocated/pending/uncorrectable sectors, command-timeouts, power-on
 hours), standardised \emph{within} each model so heterogeneous families are
-comparable. The loader keeps \emph{every} post-landmark failure and subsamples
+comparable. We select the eight highest-failure-volume families so that each
+within-family stratum has enough events ($\ge\!5$) for a stable stratified concordance;
+this is a fixed volume-based rule, not a per-split or per-outcome choice, but it is
+nonetheless \emph{outcome-informed} (it uses the full-period failure counts), which
+could bias the cohort toward failure-prone families. We flag this as a limitation and
+leave a training-only family-selection rule and an all-sufficiently-represented-families
+variant to future work (Section~\ref{sec:discussion}); the within-model protocol itself
+is unaffected, since it never compares across families. The loader keeps \emph{every} post-landmark failure and subsamples
 censored drives, giving $8{,}000$ drives, $2{,}528$ failures ($31.6\%$), $68.4\%$
 right-censored, a $30$-day landmark and a $334$-day post-landmark horizon, over $15$
 seeds. This is \emph{outcome-dependent} (case-cohort-style) sampling, not a plain random
@@ -439,7 +446,11 @@ original authors' code. We include tree-based and discrete-time baselines (Rando
 use component-level $70/15/15$ train/validation/test splits, validation-only model
 selection and early stopping, and report Harrell's, Uno's and Antolini's concordance
 (discrimination), the IPCW integrated Brier score and D-calibration (calibration),
-and conformal interval coverage. Concordance is never reported alone.
+and conformal interval coverage. Concordance is never reported alone. We report the
+D-calibration $p$-value as evidence \emph{against} the calibration null: $p<0.05$ flags
+miscalibration, but a larger $p$ does not establish that one model is better calibrated
+than another (both merely fail to reject). We therefore never rank models by D-cal $p$;
+the test statistic and observed-vs-expected bin frequencies are in the released artifacts.
 
 \paragraph{Within-model concordance}
 Partition the test set by drive model $m$. Within-model Harrell's C uses only
@@ -617,7 +628,8 @@ flattened per-window SMART summaries, and DeepSurv (pycox CoxPH) on the \emph{sa
 flattened features as a neural control (Table~\ref{tab:base}). The result sharpens
 finding (ii) and makes it statistically firm: the RSF is the \emph{strongest} model in
 the study on within-model discrimination ($0.729{\pm}0.014$) and IPCW IBS
-($0.092{\pm}0.005$), beating the best neural model (GRU-Hazard, $0.696$) by $+0.037$ in
+($0.092{\pm}0.005$), beating the best neural model (GRU-Hazard, within-model C $0.693$ in
+this run, matching Table~\ref{tab:bb}'s $0.695$ within noise) by $+0.037$ in the per-seed
 paired within-model C on identical splits ($95\%$ CI $[0.031,0.042]$, $15/15$ seeds,
 $t$-test $p<10^{-8}$, Wilcoxon $p<10^{-4}$). Crucially, representation alone does not
 explain this: DeepSurv on the \emph{same} flattened features does \emph{not} beat
@@ -639,22 +651,25 @@ the fair comparison.)
 \caption{Reference baselines on the pooled eight-model Backblaze landmark data
 ($15$-seed means $\pm$ s.d., identical per-seed splits). RSF and DeepHit use flattened
 per-window SMART summaries; DeepSurv uses the \emph{same} flattened features as a neural
-control; the continuous-time models (Table~\ref{tab:bb}) use the raw trajectory. The last
-column is the paired within-model C difference vs.\ a GRU-Hazard trained on the identical
-splits in the same run (cf.\ its within-model C $0.696$ in Table~\ref{tab:bb}). RSF is the strongest model in the study; a neural learner
-on the same flattened features (DeepSurv) does not beat GRU-Hazard, isolating the gain to
-the model class. Measured; best per column in bold. Last column: paired within-model C
-difference vs.\ GRU-Hazard ($15$ seeds); $^{*}p{<}0.05$, $^{**}p{<}0.01$,
-$^{***}p{<}10^{-8}$.}
+control; the continuous-time models (Table~\ref{tab:bb}) use the raw trajectory. The GRU-Hazard
+row is trained inside this run on the same splits and is the reference for the last column;
+its within-model C ($0.693$) matches Table~\ref{tab:bb} ($0.695$) within noise. The last
+column $\Delta$ is the \emph{per-seed paired mean} difference in within-model C vs.\ that
+GRU-Hazard row, so it need not equal the difference of the rounded column means;
+$^{*}p{<}0.05$, $^{**}p{<}0.01$, $^{***}p{<}10^{-8}$ (paired $t$-test). RSF is the strongest
+model in the study; a neural learner on the same flattened features (DeepSurv) does not beat
+GRU-Hazard, isolating the gain to the model class. Measured; best per column in bold.}
 \label{tab:base}
 {\scriptsize\setlength{\tabcolsep}{3pt}
 \begin{tabular}{l cccccc}
 \toprule
 Model & Harrell C & \shortstack{Harrell C\\(within)} & Uno C & Antolini C & IPCW IBS & \shortstack{$\Delta$ vs\\GRU} \\
 \midrule
-RSF (scikit-survival) & $\mathbf{0.790{\pm}0.014}$ & $\mathbf{0.729{\pm}0.014}$ & $\mathbf{0.798{\pm}0.108}$ & $\mathbf{0.788{\pm}0.014}$ & $\mathbf{0.092{\pm}0.005}$ & $+0.037^{***}$ \\
+RSF (scikit-survival) & $\mathbf{0.790{\pm}0.014}$ & $\mathbf{0.729{\pm}0.014}$ & $0.798{\pm}0.108$ & $\mathbf{0.788{\pm}0.014}$ & $\mathbf{0.092{\pm}0.005}$ & $+0.037^{***}$ \\
 DeepHit (pycox)       & $0.736{\pm}0.031$ & $0.683{\pm}0.021$ & $0.752{\pm}0.137$ & $0.731{\pm}0.031$ & $0.137{\pm}0.039$ & $-0.010^{*}$ \\
 DeepSurv (pycox, flat)& $0.709{\pm}0.045$ & $0.675{\pm}0.023$ & $0.704{\pm}0.160$ & $0.709{\pm}0.045$ & $0.109{\pm}0.008$ & $-0.017^{**}$ \\
+\midrule
+GRU-Hazard (reference)& $0.761{\pm}0.012$ & $0.693{\pm}0.014$ & $\mathbf{0.801{\pm}0.096}$ & $0.746{\pm}0.012$ & $0.100{\pm}0.005$ & --- \\
 \bottomrule
 \end{tabular}}
 \end{table}
@@ -676,8 +691,10 @@ landmark hands the extra machinery a decisive advantage.
 
 \begin{table}[t]\centering
 \caption{Landmark sensitivity (single seed per $W$; pooled eight-model Backblaze).
-Within-model Harrell's C and post-landmark event count as the window $W$ varies; the
-ranking is stable (see Table~\ref{tab:bb} for the $15$-seed test at $W=30$). Measured.}
+Within-model Harrell's C and post-landmark event count as the window $W$ varies. The
+broad absence of a consistent CA-CTNS advantage is visible, but the exact model ranking
+changes with landmark duration (see Table~\ref{tab:bb} for the powered $15$-seed test at
+$W=30$). Measured.}
 \label{tab:land}
 {\small
 \begin{tabular}{l ccccc}
@@ -699,6 +716,9 @@ flagged in review.
 \emph{Horizon indexing (Eq.~\ref{eq:postlandmark}).} We re-ran every neural design with
 the frozen-final-state readout $\lambda_i(\tau)=\mathrm{softplus}(g_\theta(z_i(W),\phi(\tau)))$
 in place of the progressive readout, on identical splits ($15$ seeds; Table~\ref{tab:frozen}).
+(This ablation and the baseline comparison of Table~\ref{tab:base} use the all-data
+standardization variant and are internally paired, so their absolute within-model C for
+GRU-Hazard, $0.693$--$0.696$, matches the train-only headline, $0.695$, within seed noise.)
 No model moves by more than $0.004$ in within-model C, and no difference is significant by
 either a paired $t$-test or a Wilcoxon signed-rank test; every $95\%$ CI for the paired
 difference straddles zero. On the other metrics the two readouts are close: Uno's C differs non-significantly
@@ -733,14 +753,14 @@ CA-CTNS        & $0.680{\pm}0.017$ & $0.679{\pm}0.017$ & $-0.0010$ $[-0.009,+0.0
 \end{tabular}}
 \end{table}
 
-\emph{Training-split standardization.} Re-running the headline $15$-seed benchmark with
-strictly training-split per-model standardization (\texttt{standardize\_on=train})
-reproduces every number within noise: within-model Harrell's C is Cox-NN $0.686$,
-GRU-Hazard $0.695$, NCDE-LogLinear $0.679$, CA-CTNS $0.682$ (vs.\ $0.678/0.696/0.678/0.680$
-in Table~\ref{tab:bb}), and the GRU-Hazard\,$>$\,CA-CTNS gap remains significant (paired
-within-model $t$-test $p=0.004$, Wilcoxon $p=0.003$, $12/15$ wins). We adopt train-only
-standardization as the released default; the earlier transductive scaling had no material
-effect.
+\emph{Training-split standardization.} Table~\ref{tab:bb} uses strictly training-split
+per-model standardization (\texttt{standardize\_on=train}), our released default. The
+earlier transductive variant (per-model statistics over each family's full covariate
+distribution; label-free, so it cannot leak the outcome) gives within-model Harrell's C of
+$0.678$ (Cox-NN), $0.696$ (GRU-Hazard), $0.678$ (NCDE-LogLinear) and $0.680$ (CA-CTNS)---all
+within seed noise of the headline values---and we retain it only as a sensitivity check. The
+GRU-Hazard\,$>$\,CA-CTNS gap holds under both (train-only paired within-model $t$-test
+$p=0.004$, Wilcoxon $p=0.003$, $12/15$ wins).
 
 \emph{Fleet-prevalence (representative) sampling.} Under a representative draw at natural
 prevalence (uniform sampling of landmark survivors; $\sim\!1.4\%$ events, $\approx\!110$
@@ -761,14 +781,17 @@ synthetic data, as the censoring-dependence strength grows from $0$ to $1.5$ (fi
 seeds each). If the head genuinely exploited dependent censoring, its advantage
 should grow with dependence. It does not: the integrated Brier gap stays within
 $\pm0.004$ and is non-monotonic, discrimination is flat (Harrell gap
-$\le\!0.005$ in magnitude at every level), and D-calibration is consistently
-\emph{worse} with the head on. On this evidence the dependent-censoring head is not a useful addition in the regimes tested, consistent with its null effect on the real data. We did not isolate the cause, but three mechanisms merit future diagnosis: the NCDE latent state may already encode the shared health signal, leaving the separate censoring head largely redundant; at $\sim\!50\%$ censoring the event and censoring terms of~(\ref{eq:nll}) are comparably weighted---but tuning a weighting coefficient $\alpha$ on the censoring term does not rescue the head either (Table~\ref{tab:alpha}); and the explicit-Euler intensity may under-resolve fast censoring dynamics. In the generator, each unit's censoring \emph{time} (not its rate) is scaled by $\exp(-0.8\,d\,z)$, with $z$ the standardised baseline log-hazard and $d$ the dependence strength, so higher-risk units get shorter censoring times and are withdrawn earlier as $d$ grows.
+$\le\!0.005$ in magnitude at every level), and the D-calibration test shows no
+significant evidence of \emph{improved} calibration with the head on---all variants
+fail to reject the calibration null ($p>0.05$) at every dependence level, so there is
+no statistical basis for a calibration benefit. On this evidence the dependent-censoring head is not a useful addition in the regimes tested, consistent with its null effect on the real data. We did not isolate the cause, but three mechanisms merit future diagnosis: the NCDE latent state may already encode the shared health signal, leaving the separate censoring head largely redundant; at $\sim\!50\%$ censoring the event and censoring terms of~(\ref{eq:nll}) are comparably weighted---but tuning a weighting coefficient $\alpha$ on the censoring term does not rescue the head either (Table~\ref{tab:alpha}); and the explicit-Euler intensity may under-resolve fast censoring dynamics. In the generator, each unit's censoring \emph{time} (not its rate) is scaled by $\exp(-0.8\,d\,z)$, with $z$ the standardised baseline log-hazard and $d$ the dependence strength, so higher-risk units get shorter censoring times and are withdrawn earlier as $d$ grows.
 
 \begin{table}[t]\centering
 \caption{Dependence sweep (synthetic, S2, $\sim\!50\%$ censoring, five seeds): the
 same model with the shared-state censoring head ON vs.\ OFF on identically generated
 dependent-censored data. Gaps are ON\,$-$\,OFF; a useful head would drive the IBS gap
-negative and the D-cal/Harrell gaps positive as dependence rises. It does not.
+negative and the Harrell gap positive as dependence rises (D-cal $p$ is reported as
+evidence against the calibration null, not as a quality score). It does not.
 Measured.}
 \label{tab:dep}
 {\small
@@ -791,25 +814,27 @@ explain the withdrawal process. We sweep a coefficient $\alpha$ on the censoring
 term at fixed high dependence (synthetic, dependence $=1.5$, five seeds;
 Table~\ref{tab:alpha}). The effect is monotone in the wrong direction: relative to
 the head-off baseline, every $\alpha>0$ \emph{lowers} event discrimination
-($0.622\!\rightarrow\!0.590$ as $\alpha$ grows from off to $4$) and moves
-D-calibration away from ideal, while the IPCW IBS is flat within seed noise. No
-setting makes the head a net positive, confirming that the null result is not an
-artefact of an untuned loss balance.
+($0.622\!\rightarrow\!0.590$ as $\alpha$ grows from off to $4$), while the IPCW IBS is
+flat within seed noise and the D-calibration test never rejects the null at any
+$\alpha$ (so there is no significant evidence of a calibration change in either
+direction). No setting makes the head a net positive, confirming that the null result
+is not an artefact of an untuned loss balance.
 
 \begin{table}[t]\centering
 \caption{Censoring-weight ($\alpha$) sweep at fixed high censoring dependence
 (synthetic, dependence $=1.5$, five seeds). $\alpha$ scales the censoring
 negative-log-likelihood term; ``off'' disables the dependent-censoring head. No
-$\alpha$ improves the event model: discrimination falls monotonically and
-D-calibration moves away from ideal (higher $p$ is better calibrated) as $\alpha$
-grows; IBS is flat within noise. Measured; best per column in bold.}
+$\alpha$ improves the event model: discrimination falls monotonically while IBS is
+flat within noise; the D-cal $p$ column reports evidence against the calibration null
+(all $>0.05$, i.e.\ no significant miscalibration at any $\alpha$), not a calibration
+quality score. Measured; best per column in bold.}
 \label{tab:alpha}
 {\small
 \begin{tabular}{l ccc}
 \toprule
 $\alpha$ & Harrell C & IPCW IBS & D-cal $p$ \\
 \midrule
-off  & \textbf{0.622} & 0.153 & \textbf{0.887} \\
+off  & \textbf{0.622} & 0.153 & $0.887$ \\
 0.5  & 0.616 & 0.150 & 0.847 \\
 1.0  & 0.605 & 0.150 & 0.802 \\
 2.0  & 0.594 & 0.151 & 0.750 \\
@@ -833,9 +858,10 @@ within seed noise.
 
 \begin{table}[t]\centering
 \caption{Synthetic benchmark, five-seed means at $\sim\!60\%$ achieved censoring.
-Uno's C (higher better), IPCW IBS (lower better), D-cal $p$ (higher better; $>0.05$
-not rejected), $90\%$ coverage (nominal $0.90$). Measured; bold = best per regime and
-metric (coverage closest to nominal).}
+Uno's C (higher better), IPCW IBS (lower better), D-cal $p$ (evidence against the
+calibration null; $>0.05$ = not rejected, \emph{not} a quality ranking), $90\%$ coverage
+(nominal $0.90$). Measured; bold = best per regime and metric for Uno/IBS/coverage
+(coverage closest to nominal); D-cal $p$ is not bolded.}
 \label{tab:syn}
 {\small\setlength{\tabcolsep}{5pt}
 \begin{tabular}{l l cccc}
@@ -844,18 +870,18 @@ Regime & Method & Uno C & IPCW IBS & D-cal $p$ & Cov@90 \\
 \midrule
 \multirow{4}{*}{S1 (nonlinear PH)}
  & Cox-NN          & 0.549 & 0.148 & 0.699 & 0.863 \\
- & GRU-Hazard         & 0.538 & 0.146 & \textbf{0.775} & \textbf{0.896} \\
+ & GRU-Hazard         & 0.538 & 0.146 & 0.775 & \textbf{0.896} \\
  & NCDE-LogLin & 0.587 & 0.143 & 0.660 & 0.871 \\
  & CA-CTNS            & \textbf{0.604} & \textbf{0.139} & 0.700 & 0.907 \\
 \midrule
 \multirow{4}{*}{S2 (time-varying)}
  & Cox-NN          & \textbf{0.656} & \textbf{0.123} & 0.808 & 0.918 \\
- & GRU-Hazard         & 0.654 & 0.124 & \textbf{0.822} & \textbf{0.906} \\
+ & GRU-Hazard         & 0.654 & 0.124 & 0.822 & \textbf{0.906} \\
  & NCDE-LogLin & 0.620 & 0.131 & 0.658 & 0.920 \\
  & CA-CTNS            & 0.645 & 0.126 & 0.760 & 0.943 \\
 \midrule
 \multirow{4}{*}{S3 (non-PH)}
- & Cox-NN          & 0.511 & 0.141 & \textbf{0.723} & \textbf{0.905} \\
+ & Cox-NN          & 0.511 & 0.141 & 0.723 & \textbf{0.905} \\
  & GRU-Hazard         & 0.510 & \textbf{0.135} & 0.619 & 0.892 \\
  & NCDE-LogLin & 0.505 & 0.140 & 0.666 & 0.880 \\
  & CA-CTNS            & \textbf{0.552} & 0.137 & 0.659 & 0.892 \\
