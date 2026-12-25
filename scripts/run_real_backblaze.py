@@ -36,19 +36,26 @@ def _find_csvs(data_dir):
 def _records_for_model(gm, smart_cols, L, grid, W, win_days, Hn):
     """Build landmark records for one drive model, covariates standardized within model."""
     recs = []  # (is_event, T_future, res[L,C])
+    cnt = {"total": 0, "short_span": 0, "few_obs": 0, "early_fail": 0}
     for _, g in gm.groupby("serial_number"):
+        cnt["total"] += 1
         didx = g["didx"].to_numpy()
         elapsed = (didx - didx.min()).astype(float)
+        failv = g["failure"].to_numpy()
+        is_event = bool((failv == 1).any())
         if elapsed.max() < W:
+            cnt["short_span"] += 1
+            if is_event:
+                cnt["early_fail"] += 1        # failed before the landmark window closed
             continue
         in_win = elapsed <= W
         if int(in_win.sum()) < 3:
+            cnt["few_obs"] += 1
             continue
-        failv = g["failure"].to_numpy()
-        is_event = bool((failv == 1).any())
         if is_event:
             fe = float(elapsed[int(np.argmax(failv == 1))])
             if fe <= W:                       # failed during the covariate window -> exclude
+                cnt["early_fail"] += 1
                 continue
             T_future = fe - W
         else:
@@ -62,7 +69,7 @@ def _records_for_model(gm, smart_cols, L, grid, W, win_days, Hn):
         flat = allres.reshape(-1, allres.shape[2])
         mu, sd = flat.mean(0), flat.std(0) + 1e-6
         recs = [(e, t, (r - mu) / sd) for (e, t, r) in recs]
-    return recs
+    return recs, cnt
 
 
 def load_backblaze(data_dir, models, smart_cols, max_drives=8000, L=25, seed=0,
@@ -110,9 +117,13 @@ def load_backblaze(data_dir, models, smart_cols, max_drives=8000, L=25, seed=0,
     win_days = grid * W
 
     all_recs = []          # (is_event, T_future, res, model)
+    excl = {"total": 0, "short_span": 0, "few_obs": 0, "early_fail": 0}
     for m in sel:
         gm = data[data["model"] == m].sort_values(["serial_number", "didx"])
-        for (e, t, r) in _records_for_model(gm, smart_cols, L, grid, W, win_days, Hn):
+        recs_m, cnt_m = _records_for_model(gm, smart_cols, L, grid, W, win_days, Hn)
+        for k in excl:
+            excl[k] += cnt_m[k]
+        for (e, t, r) in recs_m:
             all_recs.append((e, t, r, m))
 
     rng = np.random.default_rng(seed)
@@ -153,11 +164,15 @@ def load_backblaze(data_dir, models, smart_cols, max_drives=8000, L=25, seed=0,
                delta=deltas, model_id=np.asarray(mdl), S_true=None,
                achieved_censoring=float(1 - deltas.mean()),
                horizon_days=Hn, landmark_days=W, models=sel,
-               events_by_model={k: int(v) for k, v in ev_by_model.items()})
+               events_by_model={k: int(v) for k, v in ev_by_model.items()},
+               excluded=excl)
     print(f"Loaded {N} drives from {len(sel)} model(s) (landmark {W} d, future horizon {Hn} d): "
           f"events={int(deltas.sum())} ({100*deltas.mean():.2f}%), "
           f"censoring={out['achieved_censoring']:.3f}")
     print("  events by model:", out["events_by_model"])
+    print(f"  landmark W={W}d excluded: {excl['short_span']} drives with span<W "
+          f"({excl['early_fail']} of them failed before the landmark), "
+          f"{excl['few_obs']} with <3 in-window obs; of {excl['total']} candidate drives.")
     if int(deltas.sum()) < 25:
         print("WARNING: few post-landmark events. Add models (--pool_topk), quarters, or lower --landmark_days.")
     return out
@@ -212,6 +227,7 @@ def main():
                         "censoring": data["achieved_censoring"],
                         "landmark_days": data["landmark_days"],
                         "future_horizon_days": data["horizon_days"],
+                        "excluded_by_landmark": data["excluded"],
                         "model_covariate": bool(args.model_covariate)},
                "results": {}}
     for name, spec in MODEL_ZOO.items():

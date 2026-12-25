@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it (and the associated paper)."
-title: "CA-CTNS: censoring-aware continuous-time neural survival for time-to-failure prediction under right censoring"
-abstract: "Code and benchmark for CA-CTNS: a neural controlled differential equation survival model that reads the event hazard and the observation/censoring intensity off a shared latent state (dependent censoring), trained with a calibration-aware objective and conformalised time-to-failure intervals, evaluated against Cox-, SODEN- and Bleistein-style baselines on a reproducible synthetic benchmark and the public Backblaze Drive Stats dataset."
+title: "Leakage-free benchmarking of continuous-time neural survival models for time-to-failure prediction from irregular operational traces under right censoring"
+abstract: "Code, synthetic benchmark, Backblaze Drive Stats pipeline and the observation-window-leakage diagnostic for a leakage-free, within-model-stratified benchmark of continuous-time neural survival models. The study removes observation-window-length leakage with a fixed-length landmark protocol (validated at chance on a pure-noise control) and benchmarks Cox-NN (DeepSurv-style), ODE-Hazard (SODEN-style), NCDE-LogLinear (Bleistein-style), and a full NCDE design with a shared-state dependent-censoring head and calibration-aware training, with within-model concordance, paired significance tests over 15 seeds, and a censoring-dependence sweep."
 authors:
   - family-names: "Rai"
     given-names: "Akhilesh"
@@ -11,10 +11,12 @@ authors:
     given-names: "Sarthak Saptarshi"
     email: "sarthaksb@ieee.org"
     affiliation: "Citibank, Dallas, TX, USA"
-  - family-names: "Krovi"
-    given-names: "Dilip Srinivas"
-    email: "krovidilipsrinivas@gmail.com"
-    affiliation: "Citibank, Dallas, TX, USA"
+  - family-names: "Chanda"
+    given-names: "Manash"
+    email: "manash@msit.edu.in"
+    affiliation: "Meghnad Saha Institute of Technology, Kolkata, West Bengal, India"
 license: MIT
 repository-code: "https://github.com/raitheone-svg/ca-ctns"
-keywords: [survival analysis, neural controlled differential equations, right censoring, calibration, conformal prediction, predictive maintenance]
+version: "1.0.0"
+date-released: "2026-12-24"
+keywords: [survival analysis, neural controlled differential equations, data leakage, landmarking, benchmarking, right censoring, predictive maintenance]

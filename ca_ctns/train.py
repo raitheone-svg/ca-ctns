@@ -19,7 +19,7 @@ def iterate_minibatches(n, bs, rng):
 
 
 def train_model(model, splits, t, epochs=60, lr=3e-3, batch_size=128,
-                cal_w=0.3, patience=12, seed=0, verbose=False):
+                cal_w=0.3, patience=12, seed=0, verbose=False, cens_weight=1.0):
     rng = np.random.default_rng(seed)
     torch.manual_seed(seed)
     t_t = torch.as_tensor(t)
@@ -34,13 +34,13 @@ def train_model(model, splits, t, epochs=60, lr=3e-3, batch_size=128,
         for ids in iterate_minibatches(n, batch_size, rng):
             batch = {k: v[ids] for k, v in tr.items()}
             opt.zero_grad()
-            loss, _ = total_loss(model, batch, t_t, cal_w=cal_w)
+            loss, _ = total_loss(model, batch, t_t, cal_w=cal_w, cens_weight=cens_weight)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
             opt.step()
         model.eval()
         with torch.no_grad():
-            vloss, vparts = total_loss(model, va, t_t, cal_w=cal_w)
+            vloss, vparts = total_loss(model, va, t_t, cal_w=cal_w, cens_weight=cens_weight)
             vloss = float(vloss)
         history.append({"epoch": ep, "val_loss": vloss, **vparts})
         if verbose and ep % 10 == 0:

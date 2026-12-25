@@ -30,7 +30,7 @@ def km_censoring_survival(t, y, delta):
     return G
 
 
-def nll_survival(lam_e, lam_c, t, obs_idx, delta, informative):
+def nll_survival(lam_e, lam_c, t, obs_idx, delta, informative, cens_weight=1.0):
     Lam_e = CA_CTNS.cumhaz(lam_e, t)
     B = lam_e.shape[0]
     ar = torch.arange(B)
@@ -39,7 +39,8 @@ def nll_survival(lam_e, lam_c, t, obs_idx, delta, informative):
     if informative and lam_c is not None:
         Lam_c = CA_CTNS.cumhaz(lam_c, t)
         loglam_c_Y = torch.log(lam_c[ar, obs_idx] + 1e-8)
-        ll = ll + ((1.0 - delta) * loglam_c_Y - Lam_c[ar, obs_idx])
+        # cens_weight (alpha) balances the censoring NLL term against the event term.
+        ll = ll + cens_weight * ((1.0 - delta) * loglam_c_Y - Lam_c[ar, obs_idx])
     return -ll.mean()
 
 
@@ -67,9 +68,10 @@ def ipcw_ibs(S_grid, t, y, delta, G=None):
     return ibs
 
 
-def total_loss(model, batch, t, cal_w=0.3):
+def total_loss(model, batch, t, cal_w=0.3, cens_weight=1.0):
     lam_e, lam_c = model(batch["control"], t)
-    nll = nll_survival(lam_e, lam_c, t, batch["obs_idx"], batch["delta"], model.informative)
+    nll = nll_survival(lam_e, lam_c, t, batch["obs_idx"], batch["delta"],
+                       model.informative, cens_weight)
     if cal_w > 0:
         S = torch.exp(-CA_CTNS.cumhaz(lam_e, t))
         ibs = ipcw_ibs(S, t, batch["y"], batch["delta"])
