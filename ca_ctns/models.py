@@ -110,17 +110,24 @@ class CA_CTNS(nn.Module):
     """
 
     def __init__(self, in_ch, hidden=24, encoder="ncde", hazard="nonlinear",
-                 informative=True, width=48):
+                 informative=True, width=48, freeze_state=False):
         super().__init__()
         self.encoder = ENCODERS[encoder](in_ch, hidden, width)
         self.event = HAZARDS[hazard](hidden, width)
         self.informative = informative
         self.cens = HAZARDS[hazard](hidden, width) if informative else None
+        # freeze_state=True -> read the whole post-landmark hazard off the FINAL
+        # within-window state z(W) (reviewer's frozen-landmark-state formulation);
+        # False -> the progressive readout z(s), s=tau/H (default/headline).
+        self.freeze_state = freeze_state
         self.cfg = dict(in_ch=in_ch, hidden=hidden, encoder=encoder,
-                        hazard=hazard, informative=informative, width=width)
+                        hazard=hazard, informative=informative, width=width,
+                        freeze_state=freeze_state)
 
     def forward(self, control, t):
         z = self.encoder(control)                # [B,L,H]
+        if self.freeze_state:                    # use final landmark state for all t
+            z = z[:, -1:, :].expand(-1, z.shape[1], -1).contiguous()
         lam_e = self.event(z, t)                 # [B,L]
         lam_c = self.cens(z, t) if self.informative else None
         return lam_e, lam_c

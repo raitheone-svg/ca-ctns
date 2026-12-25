@@ -33,8 +33,17 @@ def _find_csvs(data_dir):
                       glob.glob(os.path.join(data_dir, "**", "*.csv"), recursive=True)))
 
 
-def _records_for_model(gm, smart_cols, L, grid, W, win_days, Hn):
-    """Build landmark records for one drive model, covariates standardized within model."""
+def _records_for_model(gm, smart_cols, L, grid, W, win_days, Hn,
+                       standardize_on="all", seed=0, train_frac=0.70):
+    """Build landmark records for one drive model, covariates standardized within model.
+
+    standardize_on: 'all'   -> per-model mean/sd over every drive of this model
+                              (label-free, transductive; the headline setting).
+                    'train' -> per-model mean/sd over a seeded `train_frac` subsample
+                              only, so no held-out covariate enters the statistics.
+    Only covariate means/variances are used (never labels), so neither setting can
+    leak the outcome; 'train' is the stricter, leakage-proof preprocessing option.
+    """
     recs = []  # (is_event, T_future, res[L,C])
     cnt = {"total": 0, "short_span": 0, "few_obs": 0, "early_fail": 0}
     for _, g in gm.groupby("serial_number"):
@@ -66,14 +75,23 @@ def _records_for_model(gm, smart_cols, L, grid, W, win_days, Hn):
         recs.append((is_event, T_future, res))
     if recs:                                  # per-model standardization
         allres = np.stack([r[2] for r in recs])
-        flat = allres.reshape(-1, allres.shape[2])
+        if standardize_on == "train" and len(recs) >= 5:
+            # estimate mean/sd from a seeded train_frac subsample only (no held-out
+            # covariate enters the statistics); labels are never used either way.
+            rng_s = np.random.default_rng(seed)
+            n_tr = max(1, int(round(train_frac * len(recs))))
+            tr_ids = rng_s.permutation(len(recs))[:n_tr]
+            flat = allres[tr_ids].reshape(-1, allres.shape[2])
+        else:
+            flat = allres.reshape(-1, allres.shape[2])
         mu, sd = flat.mean(0), flat.std(0) + 1e-6
         recs = [(e, t, (r - mu) / sd) for (e, t, r) in recs]
     return recs, cnt
 
 
 def load_backblaze(data_dir, models, smart_cols, max_drives=8000, L=25, seed=0,
-                   landmark_days=30, model_covariate=False):
+                   landmark_days=30, model_covariate=False, standardize_on="all",
+                   representative=False):
     try:
         import pandas as pd
     except ImportError:
@@ -120,7 +138,8 @@ def load_backblaze(data_dir, models, smart_cols, max_drives=8000, L=25, seed=0,
     excl = {"total": 0, "short_span": 0, "few_obs": 0, "early_fail": 0}
     for m in sel:
         gm = data[data["model"] == m].sort_values(["serial_number", "didx"])
-        recs_m, cnt_m = _records_for_model(gm, smart_cols, L, grid, W, win_days, Hn)
+        recs_m, cnt_m = _records_for_model(gm, smart_cols, L, grid, W, win_days, Hn,
+                                           standardize_on=standardize_on, seed=seed)
         for k in excl:
             excl[k] += cnt_m[k]
         for (e, t, r) in recs_m:
@@ -129,12 +148,25 @@ def load_backblaze(data_dir, models, smart_cols, max_drives=8000, L=25, seed=0,
     rng = np.random.default_rng(seed)
     ev = [r for r in all_recs if r[0]]
     ce = [r for r in all_recs if not r[0]]
-    n_ctrl = max(0, max_drives - len(ev))
-    if len(ce) > n_ctrl:
-        ce = [ce[i] for i in rng.choice(len(ce), size=n_ctrl, replace=False)]
-    recs = ev + ce
+    if representative:
+        # Representative-sample check: draw max_drives uniformly from ALL landmark
+        # survivors, preserving the NATURAL (fleet-level) failure prevalence instead
+        # of keeping every failure. Verifies the ranking holds near true prevalence
+        # (far fewer events, so lower power -- see note printed below).
+        pool = list(all_recs)
+        if len(pool) > max_drives:
+            pool = [pool[i] for i in rng.choice(len(pool), size=max_drives, replace=False)]
+        recs = pool
+    else:
+        n_ctrl = max(0, max_drives - len(ev))
+        if len(ce) > n_ctrl:
+            ce = [ce[i] for i in rng.choice(len(ce), size=n_ctrl, replace=False)]
+        recs = ev + ce
     if not recs:
         sys.exit(f"No drives survived the {W}-day landmark. Try a smaller --landmark_days.")
+    if representative:
+        print(f"  [representative mode] natural-prevalence draw of {len(recs)} drives "
+              f"(events kept at fleet rate, not all-failures); expect few events and lower power.")
 
     controls, obs_idx, ys, deltas, mdl = [], [], [], [], []
     for is_event, T_future, res, m in recs:
@@ -198,6 +230,10 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--model_covariate", action="store_true",
                     help="append a one-hot drive-model channel (model-conditioned ablation)")
+    ap.add_argument("--standardize_on", choices=["all", "train"], default="all",
+                    help="per-model covariate scaling from all drives (default) or a seeded train subsample only")
+    ap.add_argument("--representative", action="store_true",
+                    help="draw a representative sample at natural fleet prevalence (no keep-all-failures subsampling)")
     ap.add_argument("--out", default="results_backblaze")
     args = ap.parse_args()
 
@@ -217,7 +253,8 @@ def main():
                       .index[:args.pool_topk])
 
     data = load_backblaze(args.data_dir, models, DEFAULT_SMART, args.max_drives,
-                          args.L, args.seed, args.landmark_days, args.model_covariate)
+                          args.L, args.seed, args.landmark_days, args.model_covariate,
+                          standardize_on=args.standardize_on, representative=args.representative)
     if int(data["delta"].sum()) < 2:
         sys.exit("Fewer than 2 post-landmark events; cannot evaluate. Add models or lower --landmark_days.")
     splits = train_val_test_split(data, seed=args.seed)
@@ -247,11 +284,21 @@ def main():
             m["strat_macro_antolini"] = strat.get("macro_antolini_c", float("nan"))
             m["strat_n_groups"] = strat.get("n_groups", 0)
             m["strat_per_model"] = strat["per_model"]
+            from ca_ctns.metrics import concordance_decomposition
+            m["decomposition"] = concordance_decomposition(
+                S, data["t"], splits["test"]["y"], splits["test"]["delta"],
+                splits["test"]["model_id"])
         results["results"][name] = m
         sh = m.get("strat_macro_harrell", float("nan"))
         print(f"{name:34s} Harrell-C={m['harrell_c']:.3f} (within-model {sh:.3f}) "
               f"Uno-C={m['uno_c']:.3f} Antolini-C={m['antolini_c']:.3f} "
               f"IBS={m['ibs']:.4f} cov@90={m['cov@90']}")
+        if "decomposition" in m:
+            d = m["decomposition"]
+            print(f"{'':34s} decomp: pooled={d['pooled_harrell_c']:.3f} = "
+                  f"w_within({d['w_within']:.3f})*within_pair({d['within_pair_harrell_c']:.3f}) + "
+                  f"w_between({d['w_between']:.3f})*between({d['between_harrell_c']:.3f}) "
+                  f"[check={d['identity_check']:.3f}]")
 
     os.makedirs(args.out, exist_ok=True)
     json.dump(results, open(os.path.join(args.out, "metrics.json"), "w"), indent=2)

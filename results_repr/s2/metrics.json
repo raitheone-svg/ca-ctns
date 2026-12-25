@@ -1,0 +1,95 @@
+{
+  "meta": {
+    "dataset": "Backblaze",
+    "models": [
+      "ST12000NM0008",
+      "TOSHIBA MG07ACA14TA",
+      "HGST HUH721212ALN604",
+      "TOSHIBA MG08ACA16TA",
+      "HGST HUH721212ALE604",
+      "TOSHIBA MG08ACA16TEY",
+      "ST8000NM0055",
+      "ST16000NM001G"
+    ],
+    "n_drives": 8000,
+    "events": 107,
+    "events_by_model": {
+      "HGST HUH721212ALN604": 17,
+      "HGST HUH721212ALE604": 15,
+      "ST12000NM0008": 18,
+      "TOSHIBA MG08ACA16TA": 13,
+      "TOSHIBA MG07ACA14TA": 14,
+      "ST8000NM0055": 13,
+      "TOSHIBA MG08ACA16TEY": 11,
+      "ST16000NM001G": 6
+    },
+    "censoring": 0.9866250157356262,
+    "landmark_days": 30,
+    "future_horizon_days": 334,
+    "excluded_by_landmark": {
+      "total": 174405,
+      "short_span": 386,
+      "few_obs": 5,
+      "early_fail": 281
+    },
+    "model_covariate": false
+  },
+  "results": {
+    "Cox-NN (DeepSurv-style)": {
+      "harrell_c": 0.49521190553219024,
+      "uno_c": 0.49521190553219024,
+      "antolini_c": 0.49676480103526366,
+      "ibs": 0.005186812426006923,
+      "dcal_stat": 0.21547751455155056,
+      "dcal_p": 0.999999226265274,
+      "cov@90": 1.0,
+      "strat_macro_harrell": NaN,
+      "strat_macro_uno": NaN,
+      "strat_macro_antolini": NaN,
+      "strat_n_groups": 0,
+      "strat_per_model": {}
+    },
+    "ODE-Hazard (SODEN-style)": {
+      "harrell_c": 0.47605952766095117,
+      "uno_c": 0.47605952766095117,
+      "antolini_c": 0.4761565836298932,
+      "ibs": 0.00536650798395605,
+      "dcal_stat": 0.0050187277423648785,
+      "dcal_p": 0.9999999999999621,
+      "cov@90": 1.0,
+      "strat_macro_harrell": NaN,
+      "strat_macro_uno": NaN,
+      "strat_macro_antolini": NaN,
+      "strat_n_groups": 0,
+      "strat_per_model": {}
+    },
+    "NCDE-LogLinear (Bleistein-style)": {
+      "harrell_c": 0.5014558395341313,
+      "uno_c": 0.5014558395341313,
+      "antolini_c": 0.5015205435134261,
+      "ibs": 0.004956225714497302,
+      "dcal_stat": 0.18203199626146066,
+      "dcal_p": 0.9999996328246274,
+      "cov@90": 0.9230769230769231,
+      "strat_macro_harrell": NaN,
+      "strat_macro_uno": NaN,
+      "strat_macro_antolini": NaN,
+      "strat_n_groups": 0,
+      "strat_per_model": {}
+    },
+    "CA-CTNS (full)": {
+      "harrell_c": 0.498220640569395,
+      "uno_c": 0.498220640569395,
+      "antolini_c": 0.49537366548042705,
+      "ibs": 0.004888356113531257,
+      "dcal_stat": 0.12289417696634343,
+      "dcal_p": 0.9999999357927826,
+      "cov@90": 1.0,
+      "strat_macro_harrell": NaN,
+      "strat_macro_uno": NaN,
+      "strat_macro_antolini": NaN,
+      "strat_n_groups": 0,
+      "strat_per_model": {}
+    }
+  }
+}

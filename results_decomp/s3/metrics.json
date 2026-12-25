@@ -1,0 +1,363 @@
+{
+  "meta": {
+    "dataset": "Backblaze",
+    "models": [
+      "ST12000NM0008",
+      "TOSHIBA MG07ACA14TA",
+      "HGST HUH721212ALN604",
+      "TOSHIBA MG08ACA16TA",
+      "HGST HUH721212ALE604",
+      "TOSHIBA MG08ACA16TEY",
+      "ST8000NM0055",
+      "ST16000NM001G"
+    ],
+    "n_drives": 8000,
+    "events": 2528,
+    "events_by_model": {
+      "ST12000NM0008": 448,
+      "TOSHIBA MG07ACA14TA": 381,
+      "HGST HUH721212ALN604": 344,
+      "TOSHIBA MG08ACA16TA": 317,
+      "HGST HUH721212ALE604": 322,
+      "TOSHIBA MG08ACA16TEY": 299,
+      "ST8000NM0055": 261,
+      "ST16000NM001G": 156
+    },
+    "censoring": 0.6840000152587891,
+    "landmark_days": 30,
+    "future_horizon_days": 334,
+    "excluded_by_landmark": {
+      "total": 174405,
+      "short_span": 386,
+      "few_obs": 5,
+      "early_fail": 281
+    },
+    "model_covariate": false
+  },
+  "results": {
+    "Cox-NN (DeepSurv-style)": {
+      "harrell_c": 0.7530986110962838,
+      "uno_c": 0.866224092343559,
+      "antolini_c": 0.7502655571094575,
+      "ibs": 0.09845433880922488,
+      "dcal_stat": 11.538291881234853,
+      "dcal_p": 0.24060655109256204,
+      "cov@90": 0.8891891891891892,
+      "strat_macro_harrell": 0.6767102495690432,
+      "strat_macro_uno": 0.707396644976754,
+      "strat_macro_antolini": 0.6707383748167115,
+      "strat_n_groups": 8,
+      "strat_per_model": {
+        "HGST HUH721212ALE604": {
+          "n": 115,
+          "events": 57,
+          "harrell_c": 0.6822507240380637,
+          "uno_c": 0.9277418872997497,
+          "antolini_c": 0.6592883740173769
+        },
+        "HGST HUH721212ALN604": {
+          "n": 95,
+          "events": 53,
+          "harrell_c": 0.7625278396436526,
+          "uno_c": 0.7625278396436526,
+          "antolini_c": 0.7657293986636972
+        },
+        "ST12000NM0008": {
+          "n": 166,
+          "events": 59,
+          "harrell_c": 0.557052001496446,
+          "uno_c": 0.557052001496446,
+          "antolini_c": 0.5531861828158124
+        },
+        "ST16000NM001G": {
+          "n": 162,
+          "events": 13,
+          "harrell_c": 0.8029776674937965,
+          "uno_c": 0.8029776674937965,
+          "antolini_c": 0.7702233250620347
+        },
+        "ST8000NM0055": {
+          "n": 93,
+          "events": 39,
+          "harrell_c": 0.6902499120028159,
+          "uno_c": 0.6902499120028159,
+          "antolini_c": 0.7001055966209081
+        },
+        "TOSHIBA MG07ACA14TA": {
+          "n": 241,
+          "events": 52,
+          "harrell_c": 0.7577795713388934,
+          "uno_c": 0.7577795713388934,
+          "antolini_c": 0.7567931127253161
+        },
+        "TOSHIBA MG08ACA16TA": {
+          "n": 256,
+          "events": 51,
+          "harrell_c": 0.6471240826079536,
+          "uno_c": 0.6471240826079536,
+          "antolini_c": 0.6486601809182454
+        },
+        "TOSHIBA MG08ACA16TEY": {
+          "n": 72,
+          "events": 46,
+          "harrell_c": 0.5137201979307242,
+          "uno_c": 0.5137201979307242,
+          "antolini_c": 0.5119208277103013
+        }
+      },
+      "decomposition": {
+        "pooled_harrell_c": 0.7530986110962838,
+        "within_pair_harrell_c": 0.6737654387515358,
+        "between_harrell_c": 0.7643097130289895,
+        "w_within": 0.12381900481472387,
+        "w_between": 0.8761809951852761,
+        "identity_check": 0.7530986110962838,
+        "n_within_pairs": 46393,
+        "n_between_pairs": 328291
+      }
+    },
+    "ODE-Hazard (SODEN-style)": {
+      "harrell_c": 0.7574943152096166,
+      "uno_c": 0.8702669661387996,
+      "antolini_c": 0.7498345272282777,
+      "ibs": 0.09778530645125187,
+      "dcal_stat": 4.613498400496491,
+      "dcal_p": 0.8666163437108942,
+      "cov@90": 0.8891891891891892,
+      "strat_macro_harrell": 0.6819175672074981,
+      "strat_macro_uno": 0.7104402030213848,
+      "strat_macro_antolini": 0.6591783028298213,
+      "strat_n_groups": 8,
+      "strat_per_model": {
+        "HGST HUH721212ALE604": {
+          "n": 115,
+          "events": 57,
+          "harrell_c": 0.7215556474968969,
+          "uno_c": 0.9497367340079912,
+          "antolini_c": 0.7141083988415391
+        },
+        "HGST HUH721212ALN604": {
+          "n": 95,
+          "events": 53,
+          "harrell_c": 0.7455456570155902,
+          "uno_c": 0.7455456570155902,
+          "antolini_c": 0.7255011135857461
+        },
+        "ST12000NM0008": {
+          "n": 166,
+          "events": 59,
+          "harrell_c": 0.6111734630253148,
+          "uno_c": 0.6111734630253148,
+          "antolini_c": 0.5718294051627385
+        },
+        "ST16000NM001G": {
+          "n": 162,
+          "events": 13,
+          "harrell_c": 0.7975186104218362,
+          "uno_c": 0.7975186104218362,
+          "antolini_c": 0.7548387096774194
+        },
+        "ST8000NM0055": {
+          "n": 93,
+          "events": 39,
+          "harrell_c": 0.6589229144667371,
+          "uno_c": 0.6589229144667371,
+          "antolini_c": 0.6131643787398803
+        },
+        "TOSHIBA MG07ACA14TA": {
+          "n": 241,
+          "events": 52,
+          "harrell_c": 0.7590350641198099,
+          "uno_c": 0.7590350641198099,
+          "antolini_c": 0.7645054255223747
+        },
+        "TOSHIBA MG08ACA16TA": {
+          "n": 256,
+          "events": 51,
+          "harrell_c": 0.6483188257381806,
+          "uno_c": 0.6483188257381806,
+          "antolini_c": 0.6456733230926779
+        },
+        "TOSHIBA MG08ACA16TEY": {
+          "n": 72,
+          "events": 46,
+          "harrell_c": 0.5132703553756185,
+          "uno_c": 0.5132703553756185,
+          "antolini_c": 0.48380566801619435
+        }
+      },
+      "decomposition": {
+        "pooled_harrell_c": 0.7574943152096166,
+        "within_pair_harrell_c": 0.6843273769749747,
+        "between_harrell_c": 0.7678340253007241,
+        "w_within": 0.12381900481472387,
+        "w_between": 0.8761809951852761,
+        "identity_check": 0.7574943152096166,
+        "n_within_pairs": 46393,
+        "n_between_pairs": 328291
+      }
+    },
+    "NCDE-LogLinear (Bleistein-style)": {
+      "harrell_c": 0.6452423909214164,
+      "uno_c": 0.8099110112870668,
+      "antolini_c": 0.6393320771636899,
+      "ibs": 0.10587106241240068,
+      "dcal_stat": 2.2336148839723937,
+      "dcal_p": 0.9872117294670824,
+      "cov@90": 0.8783783783783784,
+      "strat_macro_harrell": 0.6688378170905651,
+      "strat_macro_uno": 0.698104437907243,
+      "strat_macro_antolini": 0.668635903001689,
+      "strat_n_groups": 8,
+      "strat_per_model": {
+        "HGST HUH721212ALE604": {
+          "n": 115,
+          "events": 57,
+          "harrell_c": 0.6961108812577576,
+          "uno_c": 0.9302438477911795,
+          "antolini_c": 0.6919735208936698
+        },
+        "HGST HUH721212ALN604": {
+          "n": 95,
+          "events": 53,
+          "harrell_c": 0.7246659242761693,
+          "uno_c": 0.7246659242761693,
+          "antolini_c": 0.7281458797327395
+        },
+        "ST12000NM0008": {
+          "n": 166,
+          "events": 59,
+          "harrell_c": 0.5852350667165482,
+          "uno_c": 0.5852350667165482,
+          "antolini_c": 0.588726773911959
+        },
+        "ST16000NM001G": {
+          "n": 162,
+          "events": 13,
+          "harrell_c": 0.7339950372208437,
+          "uno_c": 0.7339950372208437,
+          "antolini_c": 0.7320099255583127
+        },
+        "ST8000NM0055": {
+          "n": 93,
+          "events": 39,
+          "harrell_c": 0.6634987680394228,
+          "uno_c": 0.6634987680394228,
+          "antolini_c": 0.6596268919394579
+        },
+        "TOSHIBA MG07ACA14TA": {
+          "n": 241,
+          "events": 52,
+          "harrell_c": 0.7723970944309927,
+          "uno_c": 0.7723970944309927,
+          "antolini_c": 0.7745493677697067
+        },
+        "TOSHIBA MG08ACA16TA": {
+          "n": 256,
+          "events": 51,
+          "harrell_c": 0.6286909028844513,
+          "uno_c": 0.6286909028844513,
+          "antolini_c": 0.6274961597542242
+        },
+        "TOSHIBA MG08ACA16TEY": {
+          "n": 72,
+          "events": 46,
+          "harrell_c": 0.5461088618983356,
+          "uno_c": 0.5461088618983356,
+          "antolini_c": 0.5465587044534413
+        }
+      },
+      "decomposition": {
+        "pooled_harrell_c": 0.6452423909214164,
+        "within_pair_harrell_c": 0.6729247946888539,
+        "between_harrell_c": 0.6413304050369946,
+        "w_within": 0.12381900481472387,
+        "w_between": 0.8761809951852761,
+        "identity_check": 0.6452423909214164,
+        "n_within_pairs": 46393,
+        "n_between_pairs": 328291
+      }
+    },
+    "CA-CTNS (full)": {
+      "harrell_c": 0.7484600356567134,
+      "uno_c": 0.8637534472464674,
+      "antolini_c": 0.7454801913078755,
+      "ibs": 0.09825833627738569,
+      "dcal_stat": 22.959520781129754,
+      "dcal_p": 0.006287870678270468,
+      "cov@90": 0.8891891891891892,
+      "strat_macro_harrell": 0.6700366285192365,
+      "strat_macro_uno": 0.6977563307516546,
+      "strat_macro_antolini": 0.6672749634624049,
+      "strat_n_groups": 8,
+      "strat_per_model": {
+        "HGST HUH721212ALE604": {
+          "n": 115,
+          "events": 57,
+          "harrell_c": 0.7112122465866777,
+          "uno_c": 0.932969864446021,
+          "antolini_c": 0.68349193214729
+        },
+        "HGST HUH721212ALN604": {
+          "n": 95,
+          "events": 53,
+          "harrell_c": 0.7037861915367484,
+          "uno_c": 0.7037861915367484,
+          "antolini_c": 0.718402004454343
+        },
+        "ST12000NM0008": {
+          "n": 166,
+          "events": 59,
+          "harrell_c": 0.5771293178700586,
+          "uno_c": 0.5771293178700586,
+          "antolini_c": 0.5787504676393566
+        },
+        "ST16000NM001G": {
+          "n": 162,
+          "events": 13,
+          "harrell_c": 0.7419354838709677,
+          "uno_c": 0.7419354838709677,
+          "antolini_c": 0.7292803970223325
+        },
+        "ST8000NM0055": {
+          "n": 93,
+          "events": 39,
+          "harrell_c": 0.6490672298486448,
+          "uno_c": 0.6490672298486448,
+          "antolini_c": 0.6237240408306934
+        },
+        "TOSHIBA MG07ACA14TA": {
+          "n": 241,
+          "events": 52,
+          "harrell_c": 0.7695273966460408,
+          "uno_c": 0.7695273966460408,
+          "antolini_c": 0.7725316115146623
+        },
+        "TOSHIBA MG08ACA16TA": {
+          "n": 256,
+          "events": 51,
+          "harrell_c": 0.645331967912613,
+          "uno_c": 0.645331967912613,
+          "antolini_c": 0.6436251920122887
+        },
+        "TOSHIBA MG08ACA16TEY": {
+          "n": 72,
+          "events": 46,
+          "harrell_c": 0.5623031938821412,
+          "uno_c": 0.5623031938821412,
+          "antolini_c": 0.5883940620782726
+        }
+      },
+      "decomposition": {
+        "pooled_harrell_c": 0.7484600356567134,
+        "within_pair_harrell_c": 0.6752311771172376,
+        "between_harrell_c": 0.7588084961208197,
+        "w_within": 0.12381900481472387,
+        "w_between": 0.8761809951852761,
+        "identity_check": 0.7484600356567134,
+        "n_within_pairs": 46393,
+        "n_between_pairs": 328291
+      }
+    }
+  }
+}

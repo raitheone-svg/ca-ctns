@@ -1,0 +1,155 @@
+{
+  "meta": {
+    "dataset": "Backblaze",
+    "models": [
+      "ST12000NM0008",
+      "TOSHIBA MG07ACA14TA",
+      "HGST HUH721212ALN604",
+      "TOSHIBA MG08ACA16TA",
+      "HGST HUH721212ALE604",
+      "TOSHIBA MG08ACA16TEY",
+      "ST8000NM0055",
+      "ST16000NM001G"
+    ],
+    "n_drives": 8000,
+    "events": 113,
+    "events_by_model": {
+      "HGST HUH721212ALN604": 17,
+      "HGST HUH721212ALE604": 15,
+      "TOSHIBA MG08ACA16TEY": 10,
+      "TOSHIBA MG07ACA14TA": 12,
+      "TOSHIBA MG08ACA16TA": 9,
+      "ST12000NM0008": 32,
+      "ST16000NM001G": 10,
+      "ST8000NM0055": 8
+    },
+    "censoring": 0.9858750104904175,
+    "landmark_days": 30,
+    "future_horizon_days": 334,
+    "excluded_by_landmark": {
+      "total": 174405,
+      "short_span": 386,
+      "few_obs": 5,
+      "early_fail": 281
+    },
+    "model_covariate": false
+  },
+  "results": {
+    "Cox-NN (DeepSurv-style)": {
+      "harrell_c": 0.6961410817681118,
+      "uno_c": 0.6961410817681118,
+      "antolini_c": 0.6829543849738737,
+      "ibs": 0.01066520615576955,
+      "dcal_stat": 0.2257045683767396,
+      "dcal_p": 0.9999990506999309,
+      "cov@90": 0.75,
+      "strat_macro_harrell": 0.6944519035684449,
+      "strat_macro_uno": 0.6944519035684449,
+      "strat_macro_antolini": 0.6910386084258264,
+      "strat_n_groups": 2,
+      "strat_per_model": {
+        "HGST HUH721212ALE604": {
+          "n": 92,
+          "events": 5,
+          "harrell_c": 0.6893424036281179,
+          "uno_c": 0.6893424036281179,
+          "antolini_c": 0.7018140589569161
+        },
+        "ST12000NM0008": {
+          "n": 147,
+          "events": 8,
+          "harrell_c": 0.6995614035087719,
+          "uno_c": 0.6995614035087719,
+          "antolini_c": 0.6802631578947368
+        }
+      }
+    },
+    "ODE-Hazard (SODEN-style)": {
+      "harrell_c": 0.7223379466177093,
+      "uno_c": 0.7223379466177093,
+      "antolini_c": 0.694781810478746,
+      "ibs": 0.010876213978618132,
+      "dcal_stat": 0.30984826411511424,
+      "dcal_p": 0.9999961827561139,
+      "cov@90": 0.75,
+      "strat_macro_harrell": 0.7087480606277599,
+      "strat_macro_uno": 0.7087480606277599,
+      "strat_macro_antolini": 0.7490303138799379,
+      "strat_n_groups": 2,
+      "strat_per_model": {
+        "HGST HUH721212ALE604": {
+          "n": 92,
+          "events": 5,
+          "harrell_c": 0.7052154195011338,
+          "uno_c": 0.7052154195011338,
+          "antolini_c": 0.7743764172335601
+        },
+        "ST12000NM0008": {
+          "n": 147,
+          "events": 8,
+          "harrell_c": 0.712280701754386,
+          "uno_c": 0.712280701754386,
+          "antolini_c": 0.7236842105263158
+        }
+      }
+    },
+    "NCDE-LogLinear (Bleistein-style)": {
+      "harrell_c": 0.709045332580144,
+      "uno_c": 0.709045332580144,
+      "antolini_c": 0.6975180059313656,
+      "ibs": 0.010738512994209031,
+      "dcal_stat": 0.7818640550406146,
+      "dcal_p": 0.9997970146119205,
+      "cov@90": 0.7916666666666666,
+      "strat_macro_harrell": 0.7334019572741377,
+      "strat_macro_uno": 0.7334019572741377,
+      "strat_macro_antolini": 0.725250626566416,
+      "strat_n_groups": 2,
+      "strat_per_model": {
+        "HGST HUH721212ALE604": {
+          "n": 92,
+          "events": 5,
+          "harrell_c": 0.764172335600907,
+          "uno_c": 0.764172335600907,
+          "antolini_c": 0.7619047619047619
+        },
+        "ST12000NM0008": {
+          "n": 147,
+          "events": 8,
+          "harrell_c": 0.7026315789473684,
+          "uno_c": 0.7026315789473684,
+          "antolini_c": 0.6885964912280702
+        }
+      }
+    },
+    "CA-CTNS (full)": {
+      "harrell_c": 0.6498022878124559,
+      "uno_c": 0.6498022878124559,
+      "antolini_c": 0.6800946194040389,
+      "ibs": 0.01081138069054639,
+      "dcal_stat": 0.04990987431601624,
+      "dcal_p": 0.9999999988532118,
+      "cov@90": 0.75,
+      "strat_macro_harrell": 0.6914130564506504,
+      "strat_macro_uno": 0.6914130564506504,
+      "strat_macro_antolini": 0.7164130564506505,
+      "strat_n_groups": 2,
+      "strat_per_model": {
+        "HGST HUH721212ALE604": {
+          "n": 92,
+          "events": 5,
+          "harrell_c": 0.7845804988662132,
+          "uno_c": 0.7845804988662132,
+          "antolini_c": 0.7845804988662132
+        },
+        "ST12000NM0008": {
+          "n": 147,
+          "events": 8,
+          "harrell_c": 0.5982456140350877,
+          "uno_c": 0.5982456140350877,
+          "antolini_c": 0.6482456140350877
+        }
+      }
+    }
+  }
+}

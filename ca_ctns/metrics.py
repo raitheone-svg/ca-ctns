@@ -169,6 +169,36 @@ def stratified_concordance(S, t, y, delta, groups, min_events=5):
     return out
 
 
+def concordance_decomposition(S, t, y, delta, groups):
+    """Exact split of pooled Harrell's C into within- and between-family parts:
+    C_pooled = w_within * C_within,pair + w_between * C_between, where weights are the
+    fractions of comparable pairs and C_within,pair is pair-weighted (not macro).
+    Substantiates the pooling-inflation claim (finding i)."""
+    groups = np.asarray(groups)
+    r = risk_score(S)
+    n = len(y)
+    num_w = den_w = num_b = den_b = 0.0
+    for i in range(n):
+        if delta[i] != 1:
+            continue
+        gi, ri = groups[i], r[i]
+        for j in range(n):
+            if y[j] > y[i]:
+                c = 1.0 if ri > r[j] else (0.5 if ri == r[j] else 0.0)
+                if groups[j] == gi:
+                    den_w += 1; num_w += c
+                else:
+                    den_b += 1; num_b += c
+    den = den_w + den_b
+    f = lambda a, b: (a / b) if b > 0 else float("nan")
+    Cw, Cb, Cp = f(num_w, den_w), f(num_b, den_b), f(num_w + num_b, den)
+    ww, wb = f(den_w, den), f(den_b, den)
+    return {"pooled_harrell_c": Cp, "within_pair_harrell_c": Cw,
+            "between_harrell_c": Cb, "w_within": ww, "w_between": wb,
+            "identity_check": (ww * Cw + wb * Cb) if den > 0 else float("nan"),
+            "n_within_pairs": int(den_w), "n_between_pairs": int(den_b)}
+
+
 def evaluate(S, t, y, delta, S_true=None):
     r = risk_score(S)
     out = {

@@ -5,7 +5,6 @@
 %% 8-model-pooled Backblaze run under a landmark protocol, with within-model
 %% stratification and paired significance tests (measured on the released code).
 %% Synthetic + dependence-sweep numbers are multi-seed CPU means (measured).
-%% Funding statement is a placeholder to be confirmed before submission.
 %% =====================================================================
 \documentclass[preprint,review,12pt]{elsarticle}
 
@@ -52,18 +51,19 @@ failure, censored paths run to the horizon), and every model reads it off, infla
 concordance toward $1.0$. On a pure-noise control all methods exceed $0.95$ under the
 naive framing and fall to chance ($\approx\!0.5$) once a fixed-length \emph{landmark}
 window is imposed. Under this leakage-free protocol we benchmark four continuous-time
-neural designs---Cox-NN, an ODE-hazard model (SODEN-style), an NCDE log-linear model
+neural designs---Cox-NN, a GRU-hazard model (SODEN-style), an NCDE log-linear model
 (Bleistein-style), and a full design (NCDE encoder, nonlinear hazard, shared-state
 dependent-censoring head, calibration-aware training)---on public Backblaze Drive
 Stats (15 seeds, $2{,}528$ failures) and a synthetic benchmark. Scoring discrimination
 \emph{within} drive model, not only pooled, we find pooling inflates concordance by
-about $0.07$. The findings are negative for added complexity: the simple ODE-hazard
-model is the strongest neural design (within-model Harrell's C $0.696$ vs.\ $0.680$
-for the full design, paired $p\!=\!0.001$), and a dependence sweep shows the
-dependent-censoring head yields no benefit. A classical random survival forest on
-flattened landmark features is strongest overall ($0.730$), beating every neural
-model. We release the code, benchmark, pipeline and leakage diagnostic, and argue
-landmarking and within-model evaluation should be default practice.
+$\sim\!0.07$. The findings are negative for added complexity: the simple GRU-hazard
+model is the strongest neural design (within-model Harrell's C $0.695$ vs.\ $0.682$
+for the full design, paired $p\!=\!0.004$), and a dependence sweep shows the
+dependent-censoring head yields no benefit. A random survival forest on
+flattened landmark features is strongest overall ($0.729$), beating every neural
+model. Calibration metrics describe the case-cohort, not the fleet; seed $p$-values are
+split-stability diagnostics. We release the code, benchmark, pipeline and leakage
+diagnostic, and argue landmarking and within-model evaluation should be default practice.
 \end{abstract}
 
 \begin{highlights}
@@ -120,7 +120,7 @@ effect---as much as ranking failure times within a family. We therefore report
 \emph{within-model} concordance alongside pooled.
 
 Correcting both, and evaluating with enough seeds and events to attach significance,
-we find that added model complexity does not pay: a simple ODE-hazard model is the
+we find that added model complexity does not pay: a simple GRU-hazard model is the
 strongest, an NCDE encoder and a shared-state dependent-censoring head do not help,
 and a controlled sweep shows the dependent-censoring head gives no benefit even as
 censoring dependence grows. Our contributions are:
@@ -133,7 +133,7 @@ a fixed-window landmark protocol that removes it.
 four continuous-time neural survival designs on the public Backblaze Drive Stats
 dataset (15 seeds, four quarters, $2{,}528$ failures) and a reproducible synthetic
 benchmark, with paired significance tests.
-\item \textbf{Honest findings, including negative ones:} the simple ODE-hazard model
+\item \textbf{Honest findings, including negative ones:} the simple GRU-hazard model
 is best; the NCDE encoder, the dependent-censoring head and the calibration term do
 not improve discrimination or calibration here; pooling inflates concordance by
 $\sim\!0.07$. We release code, data pipeline and the leakage diagnostic.
@@ -202,7 +202,7 @@ We benchmark four designs that span three axes: the \emph{encoder} (a static MLP
 a GRU, or an NCDE latent state), the \emph{hazard readout} (log-linear/proportional
 or continuous nonlinear), and whether an \emph{observation/censoring intensity} is
 modelled jointly on the shared latent state. Table~\ref{tab:bb} names them: Cox-NN
-(MLP, log-linear; DeepSurv-style), ODE-Hazard (GRU, nonlinear; SODEN-style),
+(MLP, log-linear; DeepSurv-style), GRU-Hazard (GRU, nonlinear; SODEN-style),
 NCDE-LogLinear (NCDE, log-linear; Bleistein-style), and the full design (NCDE,
 nonlinear, dependent-censoring head, calibration-aware), which we label CA-CTNS.
 
@@ -226,21 +226,46 @@ state:
 \label{eq:hazard}
 \end{equation}
 With $\Lambda_i(t)=\int_0^t\lambda_i(s)\,ds$ and $M_i(t)=\int_0^t\mu_i(s)\,ds$, the
-survival function is $S_i(t)=\exp(-\Lambda_i(t))$ and the event density is
-$f_i(t)=\lambda_i(t)S_i(t)$; integrals use the trapezoidal rule on the grid and the
-softplus keeps $S_i$ a valid survival function. The joint event-and-observation
-negative log-likelihood is
+event-survival function is $S_i(t)=\exp(-\Lambda_i(t))$, the censoring-survival
+function is $S^{c}_i(t)=\exp(-M_i(t))$, the event density is $f_i(t)=\lambda_i(t)S_i(t)$
+and the censoring density is $f^{c}_i(t)=\mu_i(t)S^{c}_i(t)$; integrals use the
+trapezoidal rule on the grid and the softplus keeps both survival functions valid.
+
+We treat the failure time $T_i$ and the observation-stopping (censoring) time $C_i$
+as competing processes with observed $Y_i=\min(T_i,C_i)$ and $\delta_i=\mathbf 1\{T_i\le C_i\}$.
+Assuming $T_i\perp C_i$ \emph{conditional on} the shared latent path $z_i(\cdot)$
+(the latent-sufficiency assumption below), unit $i$ contributes to the joint
+likelihood the density of whichever process fired at $Y_i$ times the survival of the
+other process to $Y_i$,
 \begin{equation}
-\mathcal{L}_{\mathrm{NLL}}(\theta)=-\sum_i\Big[\delta_i\log\lambda_i(Y_i)-\Lambda_i(Y_i)
-+(1-\delta_i)\log\mu_i(Y_i)-M_i(Y_i)\Big];
+\mathcal{L}_i=\big[\lambda_i(Y_i)\,S_i(Y_i)\big]^{\delta_i}\,
+\big[\mu_i(Y_i)\,S^{c}_i(Y_i)\big]^{1-\delta_i}\;
+S^{c}_i(Y_i)^{\delta_i}\;S_i(Y_i)^{1-\delta_i},
+\label{eq:jointlik}
+\end{equation}
+i.e.\ an event ($\delta_i{=}1$) contributes $f_i(Y_i)\,S^{c}_i(Y_i)$ and a censoring
+($\delta_i{=}0$) contributes $f^{c}_i(Y_i)\,S_i(Y_i)$: in both cases the unit must have
+\emph{survived both} the event and the censoring process up to $Y_i$. Taking negative
+logs and summing gives the joint event-and-observation negative log-likelihood
+\begin{equation}
+\mathcal{L}_{\mathrm{NLL}}(\theta)=-\sum_i\Big[\underbrace{\delta_i\log\lambda_i(Y_i)
++(1-\delta_i)\log\mu_i(Y_i)}_{\text{density of the process that fired}}
+\;\underbrace{-\;\Lambda_i(Y_i)-M_i(Y_i)}_{\text{survive both to }Y_i}\Big],
 \label{eq:nll}
 \end{equation}
-setting the censoring head to zero recovers the standard right-censored event NLL
-used by the independent-censoring designs. The dependent-censoring head is valid
-under a \emph{latent-sufficiency} assumption---conditional on $z_i(t)$, the event and
-censoring counting-process increments are independent---which is weaker than marginal
-independence but requires the latent state to capture all common drivers of failure
-and of the decision to stop observing. We treat this as a modelling assumption and
+where both cumulative-hazard terms $-\Lambda_i(Y_i)$ and $-M_i(Y_i)$ are subtracted for
+\emph{every} unit, independent of $\delta_i$. This is exactly the objective implemented
+in the released code (\texttt{nll\_survival}), which we verified term by term against
+(\ref{eq:nll}). Dropping the censoring head---equivalently, weighting its contribution by
+$\alpha=0$ (Section~\ref{sec:results})---removes the $\log\mu_i$ and $M_i$ terms and
+recovers the standard right-censored event NLL
+$-\sum_i[\delta_i\log\lambda_i(Y_i)-\Lambda_i(Y_i)]$ used by the independent-censoring
+designs. This corresponds to \emph{omitting} the censoring term, not to setting the
+intensity $\mu\equiv 0$ (which would leave $\log\mu_i$ undefined for censored units).
+The dependent-censoring head is valid under a \emph{latent-sufficiency} assumption---conditional
+on $z_i(t)$, the event and censoring counting-process increments are independent---which is
+weaker than marginal independence but requires the latent state to capture all common drivers
+of failure and of the decision to stop observing. We treat this as a modelling assumption and
 test its payoff directly (Section~\ref{sec:results}).
 
 \paragraph{Calibration-aware objective and conformal intervals}
@@ -254,11 +279,31 @@ $\hat G$ the Kaplan--Meier estimate of the censoring survival function,
 \label{eq:ibs}
 \end{equation}
 reweighting the squared survival residual so censored subjects do not bias the
-score~\cite{graf1999assessment}. For uncertainty we form weighted split-conformal
-lower bounds on the time to failure: on a calibration set we take the empirical
-$\alpha$-quantile $\hat q$ of the nonconformity scores $r_i=\hat m_i-Y_i$ over
-observed events ($\hat m_i$ the model's median time-to-failure) and report
-$\hat L_i=\hat m_i-\hat q$ with empirical coverage against a nominal $0.90$ target.
+score~\cite{graf1999assessment}. Both the training IBS term and the evaluation score
+use the \emph{marginal} Kaplan--Meier censoring estimate $\hat G(t)$, not a
+covariate-conditional $\hat G(t\mid X)$: under independent censoring this is
+consistent, but under \emph{informative} censoring---precisely the regime of the
+synthetic dependence sweep, and plausibly the real fleet---a marginal $\hat G$ does
+not fully remove censoring bias. We therefore present the IPCW IBS and coverage as
+cohort-level, \emph{approximately} debiased scores, not unbiased ones, and read the
+dependence-sweep IBS gaps qualitatively; a covariate-conditional censoring model
+$\hat G(t\mid X)$---which the dependent-censoring head is itself a step toward---is
+future work. For uncertainty we form \emph{IPCW-weighted}
+split-conformal lower bounds on the time to failure. On a held-out calibration split
+we compute nonconformity scores $r_i=\hat m_i-Y_i$ ($\hat m_i$ the predicted median
+time-to-failure) on the \emph{observed events only}---censored units lack a known
+$Y_i$---and reweight each by the inverse censoring probability $w_i=1/\hat G(Y_i)$,
+with $\hat G$ the Kaplan--Meier censoring-survival estimate, so the retained events
+stand in for the censoring-thinned population. We take the weighted
+$(1-\alpha)$-quantile $\hat q$ and report $\hat L_i=\hat m_i-\hat q$ with empirical
+coverage against a nominal $0.90$ target. Excluding censored calibration points leaves
+the calibration distribution only \emph{approximately} corrected---the weights assume
+$\hat G$ is well estimated and that censoring is conditionally uninformative given the
+covariates entering $\hat G$---so we treat $90\%$ as a nominal target, report achieved
+coverage empirically rather than claiming a finite-sample guarantee, and leave a fully
+censoring-adjusted procedure (e.g.\ conformalized quantile regression on a survival
+score) and coverage stratified by censoring regime to future work
+(Section~\ref{sec:discussion}).
 
 %% ==================================================================
 \section{Experimental setup}
@@ -274,6 +319,40 @@ unit, its length can no longer encode the outcome. We validate the protocol with
 \emph{pure-noise control} in which the covariates are replaced by noise: a correct
 pipeline must then score at chance.
 
+\paragraph{Prediction information set and post-landmark hazard}
+The information available at prediction time is \emph{only} the first $W=30$ days of
+telemetry. For each unit we take the SMART observations with elapsed time $\le W$,
+linearly interpolate them onto a fixed $L$-point grid spanning $[0,W]$, and feed only
+this fixed-length within-window path to the encoder; we verified in the released
+loader that no observation with elapsed time $>W$ ever enters the model (the covariate
+window is constructed as \texttt{in\_win}~$=\{$elapsed$\le W\}$). The prediction target
+is the post-landmark time-to-failure $T^{\mathrm{fut}}_i=T_i-W$, normalised to the
+post-landmark horizon $[0,H]$. Because no telemetry arrives after the landmark, the latent representation is fixed by
+the within-window path. Concretely, a single normalised coordinate $s\in[0,1]$ ($L$
+grid points) indexes \emph{both} the rescaled within-window covariate path $X_i(s)$
+($s{=}0$ at entry, $s{=}1$ at day $W$) \emph{and} the post-landmark horizon
+$\tau=sH$. The NCDE integrates $X_i$ over $s$ to a latent trajectory $z_i(s)$, and the
+post-landmark hazard and survival are read off the head as
+\begin{equation}
+\lambda_i\big(\tau\mid X_i[0,W]\big)=\mathrm{softplus}\!\big(g_\theta(z_i(s),\phi(s))\big),
+\ \ s=\tau/H;\qquad
+S_i(\tau)=\exp\!\Big(-\!\int_0^{\tau/H}\!\lambda_i\Big).
+\label{eq:postlandmark}
+\end{equation}
+Here $\lambda_i$ is an intensity per \emph{normalised} horizon coordinate $s\in[0,1]$,
+not per day: the cumulative hazard $\Lambda_i(\tau)=\int_0^{\tau/H}\lambda_i(s)\,ds$ is
+dimensionless, $S_i$ is a function of the normalised horizon, a day-scaled intensity is
+$\lambda_i/H$, and the horizon $H$ enters only through the rescaling $s=\tau/H$.
+The discrimination risk score $1-S_i(H)=1-\exp(-\!\int_0^1\lambda_i)$ therefore
+integrates the hazard over the \emph{entire} within-window latent trajectory, ending
+at the final landmark state $z_i(W){=}z_i(1)$; no covariate observed after the
+landmark enters any term, so no post-landmark information can leak. A cleaner variant
+freezes the final state, $\lambda_i(\tau)=\mathrm{softplus}(g_\theta(z_i(W),\phi(\tau)))$
+for all $\tau$---predicting the whole future curve from $z_i(W)$ alone. We did not
+adopt it here (the present construction is applied identically to all four neural
+models, so relative comparisons are unaffected) and leave that comparison to future
+work (Section~\ref{sec:discussion}).
+
 \paragraph{Real data: Backblaze Drive Stats}
 Backblaze Drive Stats is public and free under the MIT License (cite
 Backblaze~\cite{backblaze2025drivestats}): a daily record per drive with a failure
@@ -284,25 +363,75 @@ hours), standardised \emph{within} each model so heterogeneous families are
 comparable. The loader keeps \emph{every} post-landmark failure and subsamples
 censored drives, giving $8{,}000$ drives, $2{,}528$ failures ($31.6\%$), $68.4\%$
 right-censored, a $30$-day landmark and a $334$-day post-landmark horizon, over $15$
-seeds. Because censored drives are subsampled while every post-landmark failure is
-kept, the analysis-cohort failure prevalence ($31.6\%$) is far above fleet level
-($\sim\!1$--$2\%$); the IPCW weights use the Kaplan--Meier censoring estimate of this
-analysis cohort and are not reweighted for the subsampling, so Brier, D-calibration
-and coverage are calibrated to the cohort rather than the fleet.
+seeds. This is \emph{outcome-dependent} (case-cohort-style) sampling, not a plain random
+draw of the fleet: every post-landmark failure is retained (inclusion probability
+$1$), while each landmark-surviving censored drive is retained with probability
+$p=(8{,}000-N_{\mathrm{fail}})/N_{\mathrm{cens}}\approx 5{,}472/N_{\mathrm{cens}}$,
+where $N_{\mathrm{cens}}$ is the number of censored drives surviving the landmark. The
+analysis-cohort failure prevalence ($31.6\%$) is therefore far above fleet level
+($\sim\!1$--$2\%$) by construction. We flag the consequences honestly: (a) the IPCW
+weights use the Kaplan--Meier censoring estimate \emph{of this cohort} and are not
+reweighted by $1/p$, so the fitted event and censoring intensities, the IPCW Brier
+score, D-calibration and coverage are calibrated to the cohort, not the fleet; (b)
+Harrell's and Antolini's C are rank statistics and are far less sensitive to
+prevalence, but still describe the cohort. The benchmark's purpose is a
+\emph{relative} comparison of models on one identical cohort; because all models see
+the same draw the comparison is internally consistent, but we do \emph{not} claim the
+case-cohort sampling leaves the ranking identical to a representative fleet sample:
+retaining every failure while subsampling censored drives changes the composition of
+comparable pairs and could in principle shift concordance and the relative ordering.
+We therefore qualify all findings as applying to this constructed case-cohort
+benchmark. A representative draw at natural fleet prevalence indicates that the broad
+performance pattern remains similar---the simpler models outperform the more complex
+CA-CTNS design---but the ordering between Cox-NN and GRU-Hazard is not stable under
+natural prevalence and the experiment is underpowered to establish a definitive
+ranking (Section~\ref{sec:results}, robustness checks); a fully $1/p$-reweighted
+training-and-evaluation pipeline remains follow-up (Section~\ref{sec:discussion}).
 We report concordance both pooled and \emph{within drive model}
 (macro-averaged over families with $\ge\!5$ test events), and compare methods with
 paired tests across seeds.
 
+\paragraph{Landmark population and selection bias}
+The landmark design conditions on survival to day $W$: a drive enters the analysis
+cohort only if it is observed for at least $W$ days and has not failed within the
+window. At $W=30$ this excludes $386$ of $174{,}405$ candidate drives for a span
+$<W$---$281$ of them pre-landmark (infant-mortality) failures---plus a few with
+fewer than three in-window readings, which we drop as having insufficient initial
+telemetry. Entry time is measured per drive from its first appearance, so
+\emph{elapsed} time (not calendar time) defines the window; drives entering after the
+start of Q1 are placed on the same elapsed-time axis and we do not require a common
+calendar start. The resulting estimates are therefore \emph{conditional} predictions
+for the population of drives that reach the landmark in service---not marginal
+predictions over all newly installed drives---and the $281$ excluded early failures
+are out of scope by construction. Operationally the model answers: given a drive that
+has already run $W$ days, predict its remaining time to failure. This conditioning is
+a deliberate feature of landmarking, but it does bias the cohort toward
+infant-mortality survivors, and fleet-level deployment would need a separate model for
+the first $W$ days.
+
 \paragraph{Synthetic benchmark and dependence sweep}
-Telemetry trajectories are latent-driven multivariate processes on a shared grid
-with $\sim\!35\%$ of points dropped per subject (irregular sampling and
-missingness). Failure times are drawn by inverse-transform from known
-time-dependent hazards under three regimes: S1 nonlinear proportional hazards, S2
-time-varying covariate effects, S3 non-proportional time-dependent hazards.
-Censoring can be made informative with a tunable \emph{dependence} strength in which
-higher-risk units are withdrawn earlier; a sweep over this strength lets us test
-whether the dependent-censoring head helps as dependence grows. Each synthetic cell
-uses $n=700$--$800$ subjects and five seeds.
+Each subject has four telemetry channels
+$x_c(t)=b_c+a_c\sin\!\big(\omega_c\,2\pi t+\varphi_c\big)+\varepsilon_c(t)$ on a shared
+grid $t\in[0,1]$ ($L{=}25$), with $b_c\sim\mathcal N(0,0.6^2)$, $a_c\sim\mathcal N(0,1)$,
+$\omega_c\sim U(1,3)$, $\varphi_c\sim U(0,2\pi)$ and i.i.d.\ noise
+$\varepsilon_c\sim\mathcal N(0,0.15^2)$; $\sim\!35\%$ of time points are dropped per
+subject to make sampling irregular. The true hazard is
+$\lambda(t)=\lambda_0\exp\!\big(0.6\,r(t)\big)$ with $\lambda_0{=}0.8$, clipped to
+$[10^{-4},50]$, under three regimes: \textbf{S1} (nonlinear proportional hazards)
+$r=\sin(\pi x_0)+0.5x_1^2-0.7x_2$ held at its baseline-time value; \textbf{S2}
+(time-varying effects) $r(t)=\sum_c\beta_c(t)x_c(t)$ with
+$\beta(t)=[\cos\pi t,\ \sin\pi t,\ 0.5,\ -0.5]$; \textbf{S3} (non-proportional)
+$r(t)=1.2\,x_0 t+0.8\sin(2\pi t)-0.4\,x_1(1-t)$. Event times are drawn by inverse
+transform: with $\Lambda(t)=\int_0^t\lambda$ (trapezoid) and $u\sim U(0,1)$,
+$T=\inf\{t:\Lambda(t)\ge-\log u\}$. Censoring times are drawn to a target rate; under
+\emph{informative} censoring each subject's latent censoring \emph{time} $C_i$ is
+scaled by $\exp(-0.8\,d\,z_i)$ (clipped to $[0.2,3]$), with $z_i$ the standardised
+baseline log-hazard and $d\ge0$ the dependence strength, so a higher-risk subject
+(larger $z_i$) gets a \emph{shorter} $C_i$ and is withdrawn earlier (at $d{=}0$ the
+factor is $1$ and censoring is independent). The factor multiplies the censoring
+\emph{time}, not the intensity; expressed as a withdrawal rate it would carry the
+opposite sign. The generator returns the ground-truth $S(t)$ for recovery
+scoring. Each cell uses $n=700$--$800$ subjects and five seeds.
 
 \paragraph{Baselines, protocol and metrics}
 The four designs are mechanistic reimplementations in one shared harness, not the
@@ -312,10 +441,85 @@ selection and early stopping, and report Harrell's, Uno's and Antolini's concord
 (discrimination), the IPCW integrated Brier score and D-calibration (calibration),
 and conformal interval coverage. Concordance is never reported alone.
 
+\paragraph{Within-model concordance}
+Partition the test set by drive model $m$. Within-model Harrell's C uses only
+\emph{comparable pairs within the same family}---both members of model $m$, the
+earlier observed time an event---and we macro-average the per-family values (unweighted
+mean) over families with $\ge\!5$ test events (here all $M=8$ pooled drive families
+qualify in every seed). This removes between-family contrasts, in
+which an intrinsically easy-to-rank family inflates the pooled index, and isolates
+failure-time ranking inside a homogeneous population; Antolini's and Uno's C are
+stratified identically. Pooled C mixes this within-family ranking with between-family
+separation, and the mixture is \emph{exact}: partitioning the comparable pairs into
+within- and between-family sets gives
+\begin{equation}
+C_{\mathrm{pooled}}=w_{\mathrm{within}}\,C_{\mathrm{within,pair}}+w_{\mathrm{between}}\,C_{\mathrm{between}},
+\label{eq:cdecomp}
+\end{equation}
+where $C_{\mathrm{within,pair}}=\sum_m N_m C_m/\sum_m N_m$ is the \emph{pair-weighted}
+within-family index ($N_m$ the eligible pairs in family $m$), $C_{\mathrm{between}}$ is
+concordance over cross-family pairs, and $w_{\mathrm{within}},w_{\mathrm{between}}$ are
+the within/between pair fractions ($w_{\mathrm{within}}+w_{\mathrm{between}}=1$). The
+macro-average $C_{\mathrm{within}}=\frac1M\sum_m C_m$ we use for model comparison weights
+families equally (so no large family dominates); the pair-weighted $C_{\mathrm{within,pair}}$
+is what enters the identity~(\ref{eq:cdecomp}). Consistent with~(\ref{eq:cdecomp}), the
+pooling inflation of finding~(i) (a $+0.066$ pooled-minus-within gap) arises because
+cross-family pairs carry a higher $C_{\mathrm{between}}$ than within-family pairs; the
+released code emits all three terms of~(\ref{eq:cdecomp}).
+
+\paragraph{Significance testing}
+Models are compared by \emph{paired} differences across the $15$ seeds. Within a seed
+the $70/15/15$ train/validation/test partition is drawn once and \emph{shared by all
+four designs and the baselines}, so differences are paired on identical splits. For
+each metric we report the mean seed-level difference, a $95\%$ confidence interval
+over the $15$ paired differences, and both a paired $t$-test and a Wilcoxon
+signed-rank test (released \texttt{significance.py}). \emph{Independence caveat:} the
+$15$ seeds are not $15$ independent datasets. Every seed keeps the \emph{same} set of
+post-landmark failures and varies only the random subsample of censored drives, the
+split and the initialisation, so the replicates are positively correlated; the
+$p$-values quantify variability over splits and initialisations conditional on this
+fixed failure set, not sampling variability of the drive population. We therefore read
+them as evidence that the GRU-Hazard\,$>$\,full-design gap is \emph{stable} across
+splits and seeds, not as a population-level significance claim. Under a Holm
+correction for the three headline neural comparisons (GRU-Hazard vs.\ each of Cox-NN,
+NCDE-LogLinear, CA-CTNS) all three within-model results remain significant at $0.05$.
+The three baseline comparisons (RSF, DeepHit, DeepSurv vs.\ GRU-Hazard;
+Table~\ref{tab:base}) form a separate Holm family: RSF survives trivially
+($p<10^{-8}$), and DeepSurv ($p=0.005$) and DeepHit ($p=0.03$) remain significant after
+correction. We correct within each family and do not pool $p$-values across the two.
+
 \paragraph{Compute}
 All training is CPU-only (an aarch64 laptop for the headline runs; an x86 container
 for cross-checks), with a compact model (hidden width $24$--$32$, $\sim\!0.1$M
 parameters) by design, so the learned-model numbers are conservative.
+
+\paragraph{Architectures and hyperparameters}
+Every encoder maps to a hidden state of width $H{=}32$ with a width-$48$ field/MLP.
+The NCDE field $f_\theta$ (\ref{eq:ncde}) is a two-layer $\tanh$ MLP ($48$ units), the
+last layer initialised small (weights $\times0.1$, zero bias) for a stable explicit-Euler
+solve; the GRU encoder is a single-layer \texttt{GRU} of width $32$; the MLP encoder is
+a per-timestep two-layer $\tanh$ network with no temporal mixing. The nonlinear hazard
+head is a two-hidden-layer $\tanh$ MLP ($48$ units) with a softplus output ($+10^{-5}$);
+the log-linear head is a single linear readout, clamped to $[-8,4]$ and exponentiated
+(Bleistein-style). The time basis is $\phi(t)=[\,t,\ \sin(\pi t)\,]$. Training uses Adam
+(learning rate $3\times10^{-3}$, weight decay $10^{-4}$), batch size $128$,
+gradient-norm clipping at $5$, up to $60$ epochs with early stopping (patience $12$) on
+validation loss; the calibration weight is $w{=}0.3$ and the censoring-term weight
+$\alpha{=}1$ unless swept (Table~\ref{tab:alpha}). \textbf{On the ``GRU-Hazard'' name.}
+We call this design \emph{GRU-Hazard} (SODEN-\emph{style}) rather than ``ODE-Hazard''
+to avoid implying a Neural-ODE latent state: its \emph{encoder} is a discrete GRU, and
+only the \emph{hazard} is continuous in time---$\lambda_\theta(t)$ is evaluated on the
+continuous horizon coordinate and the cumulative hazard $\Lambda(t)=\int_0^t\lambda$ is
+formed by trapezoidal integration, in the spirit of SODEN but without its ODE-solved
+state (the Neural-ODE state here is the separate NCDE model). The released code labels
+this configuration \texttt{ODE-Hazard (SODEN-style)}; the two names denote the same
+model. \textbf{Tuning parity.} All four neural designs share the identical harness,
+widths, optimiser and schedule above, and differ only along the three design axes, so
+no design is advantaged by bespoke tuning; RSF and DeepHit use their library defaults
+with light, documented settings (RSF: $200$ trees, min-leaf $15$, \texttt{max\_features}
+$=\sqrt{\cdot}$; DeepHit: a $64$--$64$ MLP, $20$ duration bins), tuned no more than the
+neural models, so the comparison does not favour the classical baselines through extra
+tuning.
 
 %% ==================================================================
 \section{Results}
@@ -334,11 +538,44 @@ $C\approx0.47$--$0.53$. All results below use the landmark protocol.
 \subsection{Real-data benchmark (Backblaze)}
 Table~\ref{tab:bb} reports $15$-seed means. Two points stand out. \emph{(i) Pooling
 inflates concordance.} Pooled Harrell's C sits near $0.75$ but within-model Harrell's
-C near $0.68$ for every design---about $0.07$ of the pooled number is between-family separation, not within-family failure-time ranking (the pooled$-$within gap is $+0.066$, 95\% CI $[0.060,0.073]$, for Cox-NN, ODE-Hazard and CA-CTNS; NCDE-LogLin, whose pooled concordance is already low, shows no inflation). \emph{(ii) Simpler is better.}
-The ODE-hazard model (SODEN-style) is the strongest on every metric: within-model
-Harrell's C $0.696$, ahead of the NCDE-based full design ($0.680$); a paired test
-across seeds makes this significant (within-model $p\!=\!0.001$; pooled Harrell's C
-gap $-0.019$, $p\!=\!0.016$, ODE ahead in $12/15$ seeds; Antolini $p\!=\!0.046$). The
+C near $0.68$--$0.69$ for every design---$0.05$--$0.07$ of the pooled number is between-family separation, not within-family failure-time ranking (the pooled$-$within gap is $+0.054$ (Cox-NN), $+0.068$ (GRU-Hazard) and $+0.065$ (CA-CTNS); NCDE-LogLin, whose pooled concordance is already low, shows no inflation, $-0.012$). The exact
+decomposition~(\ref{eq:cdecomp}) makes the mechanism concrete (Table~\ref{tab:decomp}):
+$87\%$ of comparable pairs are cross-family ($w_{\mathrm{between}}{=}0.874$), and for
+Cox-NN, GRU-Hazard and CA-CTNS the between-family index ($\approx\!0.76$) far exceeds the
+pair-weighted within-family index ($\approx\!0.69$), so the easy cross-family pairs pull
+pooled C up; for NCDE-LogLin the between-family index ($0.662$) does not exceed the
+within-family one ($0.683$), which is exactly why it shows no inflation. The
+decomposition is reported on $5$ seeds but is highly stable---the pair weights are
+essentially fixed by the cohort ($w_{\mathrm{within}}=0.126\pm0.002$) and the
+between/within indices vary little across seeds (s.d.\ $\le0.03$)---so the five-seed
+estimate is representative of the $15$-seed benchmark. \emph{(ii) Simpler is better.}
+
+\begin{table}[t]\centering
+\caption{Exact concordance decomposition~(\ref{eq:cdecomp}) on the real data ($5$ seeds,
+train-only). Pooled C splits into a pair-weighted within-family term and a between-family
+term; the between-family pairs dominate ($w_{\mathrm{between}}{=}0.874$). Inflation occurs
+exactly when $C_{\mathrm{between}}>C_{\mathrm{within,pair}}$. Measured; the identity holds
+to rounding.}
+\label{tab:decomp}
+{\small
+\begin{tabular}{l cccc}
+\toprule
+Model & $C_{\mathrm{pooled}}$ & $C_{\mathrm{within,pair}}$ & $C_{\mathrm{between}}$ & inflation? \\
+\midrule
+Cox-NN         & $0.746$ & $0.684$ & $0.755$ & yes \\
+GRU-Hazard     & $0.757$ & $0.697$ & $0.765$ & yes \\
+NCDE-LogLinear & $0.664$ & $0.683$ & $0.662$ & no \\
+CA-CTNS        & $0.744$ & $0.688$ & $0.752$ & yes \\
+\bottomrule
+\end{tabular}}
+\end{table}
+The GRU-hazard model (SODEN-style) is the strongest on every metric: within-model
+Harrell's C $0.695$, ahead of the NCDE-based full design ($0.682$); a paired test
+across seeds indicates a stable gap (within-model $\Delta\!=\!+0.013$, $p\!=\!0.004$,
+Wilcoxon $p\!=\!0.003$, GRU-Hazard ahead in $12/15$ seeds; pooled-C $\Delta\!=\!+0.016$,
+$p\!=\!0.006$), and it leads NCDE-LogLinear more decisively (within-model $\Delta\!=\!+0.017$,
+$15/15$, $p<10^{-4}$)---read as split-stability diagnostics, not population significance
+tests, since the seeds share a single failure set (Section~\ref{sec:setup}). The
 full design is \emph{statistically tied} with Cox-NN and NCDE-LogLinear on
 within-model concordance ($p\!=\!0.57$ and $0.58$) and beats only NCDE-LogLinear on
 the pooled metrics. Uno's C is unstable here (standard deviations $0.10$--$0.15$) as
@@ -348,14 +585,15 @@ discrimination or calibration win on this real dataset.
 
 \begin{table}[t]\centering
 \caption{Backblaze Drive Stats (Q1--Q4 2025; eight most-failure-prone drive models
-pooled; public, MIT License). Leakage-free landmark protocol; $15$-seed means $\pm$
+pooled; public, MIT License). Leakage-free landmark protocol with training-split
+standardization (the released default); $15$-seed means $\pm$
 s.d.: $8{,}000$ drives, $2{,}528$ failures ($31.6\%$), $68.4\%$ right-censored,
 $30$-day landmark, $334$-day post-landmark horizon. Harrell's C pooled and
 \emph{within drive model}; Antolini's C; IPCW IBS (lower better); $90\%$ conformal
 coverage. Uno's C is included but unstable (s.d.\ $0.10$--$0.15$) as the IPCW
 weights are noisy under heavy censoring; interpret it with caution. Measured; best
 per column in bold.
-Methods: Cox-NN = DeepSurv-style; ODE-Hazard = SODEN-style; NCDE-LogLin =
+Methods: Cox-NN = DeepSurv-style; GRU-Hazard = SODEN-style; NCDE-LogLin =
 Bleistein-style; CA-CTNS = full design (NCDE + nonlinear hazard + dependent-censoring
 head + calibration).}
 \label{tab:bb}
@@ -364,48 +602,59 @@ head + calibration).}
 \toprule
 Method & Harrell C & \shortstack{Harrell C\\(within-model)} & Uno C & Antolini C & IPCW IBS & Cov@90 \\
 \midrule
-Cox-NN     & $0.747{\pm}0.028$ & $0.678{\pm}0.018$ & $0.780{\pm}0.102$ & $0.738{\pm}0.029$ & $0.103{\pm}0.006$ & $0.871{\pm}0.025$ \\
-ODE-Hazard & $\mathbf{0.763{\pm}0.013}$ & $\mathbf{0.696{\pm}0.015}$ & $\mathbf{0.798{\pm}0.098}$ & $\mathbf{0.745{\pm}0.013}$ & $\mathbf{0.100{\pm}0.006}$ & $\mathbf{0.874{\pm}0.030}$ \\
-NCDE-LogLin& $0.677{\pm}0.037$ & $0.679{\pm}0.014$ & $0.683{\pm}0.148$ & $0.664{\pm}0.028$ & $0.109{\pm}0.007$ & $0.868{\pm}0.031$ \\
-CA-CTNS    & $0.743{\pm}0.030$ & $0.680{\pm}0.017$ & $0.771{\pm}0.150$ & $0.729{\pm}0.029$ & $0.102{\pm}0.006$ & $0.870{\pm}0.027$ \\
+Cox-NN     & $0.740{\pm}0.037$ & $0.686{\pm}0.019$ & $0.749{\pm}0.121$ & $0.729{\pm}0.038$ & $0.103{\pm}0.006$ & $\mathbf{0.872{\pm}0.030}$ \\
+GRU-Hazard & $\mathbf{0.763{\pm}0.014}$ & $\mathbf{0.695{\pm}0.015}$ & $\mathbf{0.796{\pm}0.105}$ & $\mathbf{0.744{\pm}0.015}$ & $\mathbf{0.101{\pm}0.005}$ & $\mathbf{0.872{\pm}0.032}$ \\
+NCDE-LogLin& $0.667{\pm}0.015$ & $0.679{\pm}0.015$ & $0.644{\pm}0.166$ & $0.658{\pm}0.014$ & $0.110{\pm}0.005$ & $0.869{\pm}0.028$ \\
+CA-CTNS    & $0.747{\pm}0.021$ & $0.682{\pm}0.017$ & $0.755{\pm}0.142$ & $0.735{\pm}0.022$ & $0.102{\pm}0.006$ & $0.869{\pm}0.031$ \\
 \bottomrule
 \end{tabular}}
 \end{table}
 
-\paragraph{Reference baselines.} We add two widely used survival learners trained on
-the identical landmark task: a random survival forest (RSF; scikit-survival) and
-DeepHit (pycox), both on flattened per-window SMART summaries (Table~\ref{tab:base},
-$5$ seeds, same leakage-free protocol). The result sharpens finding (ii): the RSF is
-the \emph{strongest} model in the entire study on within-model discrimination
-($0.730{\pm}0.013$ vs.\ $0.696$ for the best neural model, ODE-Hazard) and on IPCW
-IBS ($0.094$ vs.\ $0.100$), while DeepHit sits mid-pack ($0.681$). Because RSF and
-DeepHit consume tabular window summaries rather than the raw trajectory, the
-comparison spans input representations as well as model classes; the practical
-reading is that, on this dataset, a well-tuned classical ensemble on simple landmark
-features is at least as accurate as---and here more accurate than---every
-continuous-time neural model we tested. This is not an argument against
-continuous-time models in general, but against assuming they are the default best
-choice for irregular operational traces without a leakage-free benchmark to justify
-the added complexity. (DeepHit's high IPCW IBS, $0.143$, reflects its coarse
-$20$-bin discrete-time grid rather than a genuine calibration gap; we therefore read
-its discrimination, not its IBS, as the fair comparison.)
+\paragraph{Reference baselines.} We add three widely used survival learners trained on
+the identical landmark task over $15$ seeds with the \emph{same per-seed splits} as the
+neural models: a random survival forest (RSF; scikit-survival) and DeepHit (pycox) on
+flattened per-window SMART summaries, and DeepSurv (pycox CoxPH) on the \emph{same}
+flattened features as a neural control (Table~\ref{tab:base}). The result sharpens
+finding (ii) and makes it statistically firm: the RSF is the \emph{strongest} model in
+the study on within-model discrimination ($0.729{\pm}0.014$) and IPCW IBS
+($0.092{\pm}0.005$), beating the best neural model (GRU-Hazard, $0.696$) by $+0.037$ in
+paired within-model C on identical splits ($95\%$ CI $[0.031,0.042]$, $15/15$ seeds,
+$t$-test $p<10^{-8}$, Wilcoxon $p<10^{-4}$). Crucially, representation alone does not
+explain this: DeepSurv on the \emph{same} flattened features does \emph{not} beat
+GRU-Hazard ($-0.017$ within-model C, $p=0.005$), and DeepHit is likewise below it
+($-0.010$, $p=0.03$)---so the advantage is the tree-ensemble \emph{model class}, not the
+flattened feature representation. The practical reading stands and strengthens: on this
+dataset a configured classical forest (with the documented hyperparameters above, not an
+exhaustively tuned one) is more accurate than every continuous-time neural
+model we tested, and swapping a neural learner onto the same tabular features does not
+recover the gap. This is not an argument against continuous-time models in general, but
+against assuming they are the default best choice for irregular operational traces
+without a leakage-free benchmark to justify the added complexity. (DeepHit's high IPCW
+IBS, $0.137$, reflects its coarse $20$-bin discrete-time grid rather than a genuine
+calibration gap; we did not run a bin-resolution sweep, so we treat this as the likely
+explanation rather than an established one, and read its discrimination, not its IBS, as
+the fair comparison.)
 
 \begin{table}[t]\centering
-\caption{Reference baselines on the same pooled eight-model Backblaze landmark data
-($5$-seed means $\pm$ s.d.; identical leakage-free protocol). RSF (scikit-survival)
-and DeepHit (pycox) consume \emph{flattened} per-window SMART summaries, whereas the
-continuous-time models in Table~\ref{tab:bb} consume the raw irregular trajectory.
-Within-model Harrell's C is the leakage-robust metric; the RSF attains the best
-within-model C of any model in the study, exceeding ODE-Hazard ($0.696$,
-Table~\ref{tab:bb}). Measured; best per column in bold.}
+\caption{Reference baselines on the pooled eight-model Backblaze landmark data
+($15$-seed means $\pm$ s.d., identical per-seed splits). RSF and DeepHit use flattened
+per-window SMART summaries; DeepSurv uses the \emph{same} flattened features as a neural
+control; the continuous-time models (Table~\ref{tab:bb}) use the raw trajectory. The last
+column is the paired within-model C difference vs.\ a GRU-Hazard trained on the identical
+splits in the same run (cf.\ its within-model C $0.696$ in Table~\ref{tab:bb}). RSF is the strongest model in the study; a neural learner
+on the same flattened features (DeepSurv) does not beat GRU-Hazard, isolating the gain to
+the model class. Measured; best per column in bold. Last column: paired within-model C
+difference vs.\ GRU-Hazard ($15$ seeds); $^{*}p{<}0.05$, $^{**}p{<}0.01$,
+$^{***}p{<}10^{-8}$.}
 \label{tab:base}
-{\small\setlength{\tabcolsep}{4pt}
-\begin{tabular}{l ccccc}
+{\scriptsize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{l cccccc}
 \toprule
-Model & Harrell C & \shortstack{Harrell C\\(within-model)} & Uno C & Antolini C & IPCW IBS \\
+Model & Harrell C & \shortstack{Harrell C\\(within)} & Uno C & Antolini C & IPCW IBS & \shortstack{$\Delta$ vs\\GRU} \\
 \midrule
-RSF (scikit-survival) & $\mathbf{0.788{\pm}0.013}$ & $\mathbf{0.730{\pm}0.013}$ & $\mathbf{0.889}$ & $\mathbf{0.787}$ & $\mathbf{0.094}$ \\
-DeepHit (pycox)       & $0.731{\pm}0.025$ & $0.681{\pm}0.013$ & $0.866$ & $0.724$ & $0.143$ \\
+RSF (scikit-survival) & $\mathbf{0.790{\pm}0.014}$ & $\mathbf{0.729{\pm}0.014}$ & $\mathbf{0.798{\pm}0.108}$ & $\mathbf{0.788{\pm}0.014}$ & $\mathbf{0.092{\pm}0.005}$ & $+0.037^{***}$ \\
+DeepHit (pycox)       & $0.736{\pm}0.031$ & $0.683{\pm}0.021$ & $0.752{\pm}0.137$ & $0.731{\pm}0.031$ & $0.137{\pm}0.039$ & $-0.010^{*}$ \\
+DeepSurv (pycox, flat)& $0.709{\pm}0.045$ & $0.675{\pm}0.023$ & $0.704{\pm}0.160$ & $0.709{\pm}0.045$ & $0.109{\pm}0.008$ & $-0.017^{**}$ \\
 \bottomrule
 \end{tabular}}
 \end{table}
@@ -416,14 +665,14 @@ spanning fewer than $W$ days---$281$ of them because they failed before the land
 closed (infant-mortality failures), about $0.16\%$ of candidates. The excluded count
 grows smoothly with the window ($80$ pre-landmark failures at $W=7$, $141$ at $W=14$,
 $281$ at $W=30$, $534$ at $W=60$), so the protocol discards very few events. More
-importantly, the headline conclusion is stable across $W$ (Table~\ref{tab:land},
-single seed per $W$): within-model Harrell's C stays in a narrow band and ODE-Hazard
-is best or within one seed's noise at $W\in\{7,14,30\}$ (at $W=30$ the single-seed
-run ties ODE-Hazard and the full design at $0.69$, consistent with the $15$-seed test
-in Table~\ref{tab:bb} where ODE-Hazard leads), with Cox-NN marginally ahead only at
-$W=60$ as the event count shrinks. No landmark makes the NCDE encoder or the full
-design the clear winner, so the benchmark conclusion is not an artifact of the
-$30$-day choice.
+importantly, the broad finding that additional neural complexity does not consistently
+improve within-model discrimination remains visible across landmark windows
+(Table~\ref{tab:land}): within-model Harrell's C stays in a narrow band and the full
+CA-CTNS design is never the clear winner. We do \emph{not} claim the exact ordering is
+stable---the argmax changes with $W$ (GRU-Hazard at $W\in\{7,14\}$, the full design at
+$W=30$, Cox-NN at $W=60$)---and this sensitivity sweep uses a single seed per window, so
+it does not establish statistical stability of the ranking; it shows only that no single
+landmark hands the extra machinery a decisive advantage.
 
 \begin{table}[t]\centering
 \caption{Landmark sensitivity (single seed per $W$; pooled eight-model Backblaze).
@@ -433,7 +682,7 @@ ranking is stable (see Table~\ref{tab:bb} for the $15$-seed test at $W=30$). Mea
 {\small
 \begin{tabular}{l ccccc}
 \toprule
-$W$ (days) & Events & Cox-NN & ODE-Hazard & NCDE-LogLin & CA-CTNS \\
+$W$ (days) & Events & Cox-NN & GRU-Hazard & NCDE-LogLin & CA-CTNS \\
 \midrule
 7  & 2728 & 0.654 & 0.687 & 0.661 & 0.649 \\
 14 & 2667 & 0.666 & 0.691 & 0.662 & 0.673 \\
@@ -443,6 +692,68 @@ $W$ (days) & Events & Cox-NN & ODE-Hazard & NCDE-LogLin & CA-CTNS \\
 \end{tabular}}
 \end{table}
 
+\subsection{Robustness: horizon indexing, standardization, and prevalence}
+Three checks confirm the benchmark conclusions are not artefacts of design choices
+flagged in review.
+
+\emph{Horizon indexing (Eq.~\ref{eq:postlandmark}).} We re-ran every neural design with
+the frozen-final-state readout $\lambda_i(\tau)=\mathrm{softplus}(g_\theta(z_i(W),\phi(\tau)))$
+in place of the progressive readout, on identical splits ($15$ seeds; Table~\ref{tab:frozen}).
+No model moves by more than $0.004$ in within-model C, and no difference is significant by
+either a paired $t$-test or a Wilcoxon signed-rank test; every $95\%$ CI for the paired
+difference straddles zero. On the other metrics the two readouts are close: Uno's C differs non-significantly
+($|\Delta|\le0.02$, all $p>0.3$), while the frozen readout is in fact marginally
+\emph{better} on Antolini's C (GRU-Hazard $+0.018$, CA-CTNS $+0.024$; $p<0.01$) and on
+IPCW IBS (GRU-Hazard $-0.003$, CA-CTNS $-0.003$; $p<0.01$)---small gains that do not
+change the ranking; D-calibration and conformal coverage were not recomputed for this
+ablation. We therefore conclude only that the frozen-state readout produces comparable
+within-model Harrell concordance across all four architectures, so the headline
+discrimination ranking is robust to the choice of landmark-state indexing; because it
+conditions the whole future curve on the complete landmark history and is no worse (a
+little better) on time-dependent concordance and IBS, it is a conceptually cleaner
+equivalent that a future version could adopt as primary.
+
+\begin{table}[t]\centering
+\caption{Horizon-indexing ablation: within-model Harrell's C under the progressive readout
+$z_i(\tau/H)$ vs.\ the frozen final state $z_i(W)$ ($15$ seeds, identical per-seed splits).
+$\Delta$ is the paired (frozen$-$progressive) difference with its $95\%$ CI; $p$ values are
+paired $t$-test / Wilcoxon. The two readouts are statistically indistinguishable for every
+model. Measured.}
+\label{tab:frozen}
+{\scriptsize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{l cccc}
+\toprule
+Model & Progressive & Frozen $z(W)$ & $\Delta$ ($95\%$ CI) & $p$ ($t$ / W) \\
+\midrule
+Cox-NN         & $0.680{\pm}0.018$ & $0.679{\pm}0.017$ & $-0.0015$ $[-0.007,+0.004]$ & $0.61$ / $0.76$ \\
+GRU-Hazard     & $0.696{\pm}0.015$ & $0.695{\pm}0.018$ & $-0.0003$ $[-0.007,+0.007]$ & $0.93$ / $0.68$ \\
+NCDE-LogLinear & $0.679{\pm}0.014$ & $0.675{\pm}0.014$ & $-0.0037$ $[-0.008,+0.000]$ & $0.08$ / $0.12$ \\
+CA-CTNS        & $0.680{\pm}0.017$ & $0.679{\pm}0.017$ & $-0.0010$ $[-0.009,+0.007]$ & $0.80$ / $1.00$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\emph{Training-split standardization.} Re-running the headline $15$-seed benchmark with
+strictly training-split per-model standardization (\texttt{standardize\_on=train})
+reproduces every number within noise: within-model Harrell's C is Cox-NN $0.686$,
+GRU-Hazard $0.695$, NCDE-LogLinear $0.679$, CA-CTNS $0.682$ (vs.\ $0.678/0.696/0.678/0.680$
+in Table~\ref{tab:bb}), and the GRU-Hazard\,$>$\,CA-CTNS gap remains significant (paired
+within-model $t$-test $p=0.004$, Wilcoxon $p=0.003$, $12/15$ wins). We adopt train-only
+standardization as the released default; the earlier transductive scaling had no material
+effect.
+
+\emph{Fleet-prevalence (representative) sampling.} Under a representative draw at natural
+prevalence (uniform sampling of landmark survivors; $\sim\!1.4\%$ events, $\approx\!110$
+events per seed, $3$ seeds), the broad performance pattern remains similar: the simpler
+models outperform the more complex CA-CTNS design on pooled Harrell's C (Cox-NN $0.637$,
+GRU-Hazard $0.636$, NCDE-LogLinear $0.625$, CA-CTNS $0.621$). We do \emph{not} claim the
+exact ordering is preserved---the Cox-NN/GRU-Hazard order flips by $0.001$ relative to the
+case-cohort run, well within the noise here. At this prevalence within-model C is not
+estimable (fewer than five events per drive family) and the pooled estimates carry wide
+seed spread ($\pm0.11$--$0.14$), so this is a low-power check: it indicates the
+simple-over-complex pattern is not an artefact of case-cohort prevalence, but the ordering
+among the simple models themselves is not resolved.
+
 \subsection{Does the dependent-censoring head help? A controlled sweep}
 Table~\ref{tab:dep} trains the identical NCDE/nonlinear/calibration model with the
 shared-state censoring head ON vs.\ OFF on the \emph{same} dependent-censored
@@ -451,7 +762,7 @@ seeds each). If the head genuinely exploited dependent censoring, its advantage
 should grow with dependence. It does not: the integrated Brier gap stays within
 $\pm0.004$ and is non-monotonic, discrimination is flat (Harrell gap
 $\le\!0.005$ in magnitude at every level), and D-calibration is consistently
-\emph{worse} with the head on. On this evidence the dependent-censoring head is not a useful addition in the regimes tested, consistent with its null effect on the real data. We did not isolate the cause, but three mechanisms merit future diagnosis: the NCDE latent state may already encode the shared health signal, leaving the separate censoring head largely redundant; at $\sim\!50\%$ censoring the event and censoring terms of~(\ref{eq:nll}) are comparably weighted---but tuning a weighting coefficient $\alpha$ on the censoring term does not rescue the head either (Table~\ref{tab:alpha}); and the explicit-Euler intensity may under-resolve fast censoring dynamics. In the generator, the per-unit withdrawal rate is scaled by $\exp(-0.8\,d\,z)$, with $z$ the standardised baseline log-hazard and $d$ the dependence strength, so higher-risk units are withdrawn earlier as $d$ grows.
+\emph{worse} with the head on. On this evidence the dependent-censoring head is not a useful addition in the regimes tested, consistent with its null effect on the real data. We did not isolate the cause, but three mechanisms merit future diagnosis: the NCDE latent state may already encode the shared health signal, leaving the separate censoring head largely redundant; at $\sim\!50\%$ censoring the event and censoring terms of~(\ref{eq:nll}) are comparably weighted---but tuning a weighting coefficient $\alpha$ on the censoring term does not rescue the head either (Table~\ref{tab:alpha}); and the explicit-Euler intensity may under-resolve fast censoring dynamics. In the generator, each unit's censoring \emph{time} (not its rate) is scaled by $\exp(-0.8\,d\,z)$, with $z$ the standardised baseline log-hazard and $d$ the dependence strength, so higher-risk units get shorter censoring times and are withdrawn earlier as $d$ grows.
 
 \begin{table}[t]\centering
 \caption{Dependence sweep (synthetic, S2, $\sim\!50\%$ censoring, five seeds): the
@@ -533,19 +844,19 @@ Regime & Method & Uno C & IPCW IBS & D-cal $p$ & Cov@90 \\
 \midrule
 \multirow{4}{*}{S1 (nonlinear PH)}
  & Cox-NN          & 0.549 & 0.148 & 0.699 & 0.863 \\
- & ODE-Hazard         & 0.538 & 0.146 & \textbf{0.775} & \textbf{0.896} \\
+ & GRU-Hazard         & 0.538 & 0.146 & \textbf{0.775} & \textbf{0.896} \\
  & NCDE-LogLin & 0.587 & 0.143 & 0.660 & 0.871 \\
  & CA-CTNS            & \textbf{0.604} & \textbf{0.139} & 0.700 & 0.907 \\
 \midrule
 \multirow{4}{*}{S2 (time-varying)}
  & Cox-NN          & \textbf{0.656} & \textbf{0.123} & 0.808 & 0.918 \\
- & ODE-Hazard         & 0.654 & 0.124 & \textbf{0.822} & \textbf{0.906} \\
+ & GRU-Hazard         & 0.654 & 0.124 & \textbf{0.822} & \textbf{0.906} \\
  & NCDE-LogLin & 0.620 & 0.131 & 0.658 & 0.920 \\
  & CA-CTNS            & 0.645 & 0.126 & 0.760 & 0.943 \\
 \midrule
 \multirow{4}{*}{S3 (non-PH)}
  & Cox-NN          & 0.511 & 0.141 & \textbf{0.723} & \textbf{0.905} \\
- & ODE-Hazard         & 0.510 & \textbf{0.135} & 0.619 & 0.892 \\
+ & GRU-Hazard         & 0.510 & \textbf{0.135} & 0.619 & 0.892 \\
  & NCDE-LogLin & 0.505 & 0.140 & 0.666 & 0.880 \\
  & CA-CTNS            & \textbf{0.552} & 0.137 & 0.659 & 0.892 \\
 \bottomrule
@@ -580,13 +891,14 @@ leakage is real and large: it lifts concordance from a true $\sim\!0.68$ to a
 spurious $>\!0.95$, and a noise control catches it where a headline number does not.
 Second, evaluation must be within-group: pooling device families inflates concordance
 by $\sim\!0.07$. Third, on this task the simplest continuous-time design
-(ODE-hazard) is the strongest, and the NCDE encoder, the dependent-censoring head and
+(GRU-hazard) is the strongest, and the NCDE encoder, the dependent-censoring head and
 the calibration term---each individually plausible---do not help here, with the
 dependent-censoring head showing no benefit even in a sweep designed to favour it.
 Fourth, and most pointed: a classical random survival forest on flattened landmark
 features beats \emph{every} continuous-time neural model on within-model
-discrimination and IBS (Table~\ref{tab:base}), so the burden of proof is on the
-neural machinery, not on the simple baseline.
+discrimination and IBS ($15$ seeds, paired $p<10^{-8}$, $15/15$; Table~\ref{tab:base}),
+and a neural learner on the same flattened features does not, so the burden of proof is
+on the neural machinery, not on the simple baseline.
 These are, deliberately, partly negative results; we think they are more useful to
 practitioners than another small concordance gain reported on a leaky, pooled split.
 
@@ -604,10 +916,20 @@ Table~\ref{tab:base}), but the original authors' own reference implementations o
 SODEN/Bleistein et al.\ should still be added.
 (ii) Split-conformal coverage is only approximate under IPCW reweighting; a
 censoring-adjusted conformal procedure is future work. (iii) Evidence is from a
-single real domain (hard-drive telemetry); a second irregular-telemetry survival
-dataset is needed to generalise. (iv) All training is CPU-scale by design; larger
+single real domain---low-dimensional, daily-sampled hard-drive SMART telemetry---so our
+conclusions should be read as specific to this regime, not to all irregular operational
+traces; a second domain (e.g.\ higher-rate, higher-dimensional sensor streams) is needed
+to generalise. (iv) All training is CPU-scale by design; larger
 models may behave differently. (v) The latent-sufficiency assumption behind the
 dependent-censoring head is a modelling assumption; our sweep tests its payoff but not its validity on real fleets. (vi) Censored drives are subsampled (case-cohort-like), so the failure prevalence ($31.6\%$) exceeds fleet level and the IPCW weights are not reweighted for it; calibration is reported at cohort prevalence. (vii) The $W=30$-day landmark excludes a small number of within-window (infant-mortality) failures ($281$ of $174{,}405$ candidates); the benchmark conclusion is stable across $W\in\{7,14,30,60\}$ (Table~\ref{tab:land}). A model-capacity / GPU-scale study remains future work.
+(viii) The headline now uses strictly training-split per-model covariate standardisation
+(\texttt{standardize\_on=train}), which we verified reproduces the original numbers within
+noise (Section~\ref{sec:results}, robustness checks). The earlier transductive variant
+(per-model statistics over the full covariate distribution; label-free, so it could not
+leak the outcome) is retained only as a historical sensitivity check.
+(ix) The $15$ seeds share a fixed failure set and vary only the censored subsample,
+the split and the initialisation, so reported $p$-values are conditional on this
+cohort rather than the drive population (Section~\ref{sec:setup}).
 
 %% ==================================================================
 \section{Conclusion}
@@ -618,12 +940,15 @@ ways. Observation-window-length leakage lifts concordance toward $1.0$ without
 predictive signal, and pooling device families inflates it further; a fixed-length
 landmark protocol (validated at chance on a pure-noise control) and within-model
 evaluation remove both. Under this leakage-free, $15$-seed, within-model-stratified
-benchmark on Backblaze Drive Stats, a simple ODE-hazard model is the strongest
+benchmark on Backblaze Drive Stats, a simple GRU-hazard model is the strongest
 continuous-time neural design---yet a classical random survival forest on flattened
 landmark features outperforms it and every other neural model (within-model Harrell's
-C $0.730$ vs.\ $0.696$). An NCDE encoder, a shared-state dependent-censoring head and
+C $0.729$ vs.\ $0.695$; $15$ seeds, paired $p<10^{-8}$). An NCDE encoder, a shared-state dependent-censoring head and
 a calibration term do not help---the last showing no benefit even as censoring
-dependence grows. We release
+dependence grows. These conclusions are specific to low-dimensional, daily-sampled
+hard-drive telemetry evaluated on a constructed case-cohort: calibration metrics
+describe that cohort rather than fleet-level risk, and the seed-level $p$-values are
+split-stability diagnostics, not population significance tests. We release
 the code, the synthetic benchmark, the Backblaze pipeline and the leakage diagnostic,
 and argue that the landmark protocol, a noise control, within-group concordance and
 paired significance tests should be default practice for survival learning from
